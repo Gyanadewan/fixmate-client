@@ -4,13 +4,17 @@
 import { authClient } from "@/lib/auth-client";
 import { FiMenu, FiBell } from "react-icons/fi";
 import UserMenu from "@/components/shared/UserMenu";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export default function CustomerNavbar({ onMenuClick }) {
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
+   const router = useRouter();
 
   async function handleSignOut() {
     await authClient.signOut();
+    router.push("/");
   }
 
   return (
@@ -35,13 +39,13 @@ export default function CustomerNavbar({ onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-3 sm:gap-5">
-        <button
+        <Link href={"/dashboard/customer/notifications"}
           className="relative rounded-full bg-gray-50 p-3 text-gray-600 hover:bg-indigo-50 hover:text-indigo-600"
           aria-label="Notifications"
         >
           <FiBell size={19} />
           <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
-        </button>
+        </Link>
 
         {!isPending && user && (
           <UserMenu

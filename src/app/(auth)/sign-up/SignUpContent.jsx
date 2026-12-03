@@ -12,6 +12,22 @@ import { authClient } from "@/lib/auth-client";
 export default function SignUpContent() {
   const router = useRouter();
 
+  const handleGoogleSignUp = async () => {
+  try {
+    const { error } = await authClient.signIn.social({
+      provider: "google",
+      callbackURL: "/dashboard/customer",
+      errorCallbackURL: "/sign-up",
+    });
+
+    if (error) {
+      toast.error(error.message);
+    }
+  } catch (error) {
+    toast.error("Google sign up failed. Please try again.");
+  }
+};
+
   async function handleSignUp(formData) {
     const { error } = await authClient.signUp.email({
       name: formData.fullName,
@@ -50,7 +66,7 @@ export default function SignUpContent() {
         <SignUpPromo />
 
         <div className="mx-auto w-full max-w-xl lg:max-w-none">
-          <SignUpForm onSubmit={handleSignUp} />
+          <SignUpForm handleGoogleSignUp={handleGoogleSignUp } onSubmit={handleSignUp} />
         </div>
       </div>
     </div>
