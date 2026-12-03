@@ -8,6 +8,7 @@ import SignUpForm from "@/components/auth/SignUpForm";
 import SignUpPromo from "@/components/auth/SignUpPromo";
 import { authClient } from "@/lib/auth-client";
 
+
 export default function SignUpContent() {
   const router = useRouter();
 

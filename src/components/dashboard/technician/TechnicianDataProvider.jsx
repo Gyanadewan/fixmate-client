@@ -6,384 +6,389 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
-
-import {
-  INITIAL_ACTIVITIES,
-  INITIAL_BOOKINGS,
-  INITIAL_SERVICES,
-} from "@/lib/mock/technicianData";
-import { monthKey } from "@/lib/technician/utils";
-
-const STORAGE_KEY = "fixmate:technician-dashboard:v1";
+import { useSession } from "@/lib/auth-client";
 
 const TechnicianDataContext = createContext(null);
 
-function createDefaultProfile(user) {
+const API_URL = "/api/technician";
+
+const DEFAULT_PROFILE = {
+  name: "",
+  email: "",
+  image: "",
+  phone: "",
+  location: "",
+  bio: "",
+  specialties: "",
+  experience: "",
+  availability: "Available",
+  website: "",
+};
+
+function toText(value) {
+  if (value === null || value === undefined) return "";
+  if (Array.isArray(value)) return value.filter(Boolean).join(", ");
+  return String(value);
+}
+
+function mergeProfile(profileDoc, user) {
+  const source = profileDoc || {};
+
   return {
-    name: user?.name || "",
-    email: user?.email || "",
-    image: user?.image || "",
-    phone: "",
-    location: "",
-    bio: "",
-    specialties: "",
-    experience: "",
-    availability: "",
-    website: "",
-    createdAt: user?.createdAt || "",
+    ...DEFAULT_PROFILE,
+    ...source,
+    name: toText(source.name) || toText(user?.name),
+    email: toText(user?.email) || toText(source.email),
+    image: toText(source.image) || toText(user?.image),
+    phone: toText(source.phone),
+    location: toText(source.location),
+    bio: toText(source.bio),
+    specialties: toText(source.specialties),
+    experience: toText(source.experience),
+    availability: toText(source.availability) || DEFAULT_PROFILE.availability,
+    website: toText(source.website),
   };
 }
 
-function makeId(prefix) {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+/** The API returns `id`, but normalise defensively so keys never collide. */
+function normalizeRecord(record) {
+  if (!record) return record;
+
+  const { _id, ...rest } = record;
+
+  return {
+    ...rest,
+    id: String(rest.id ?? _id ?? ""),
+  };
+}
+
+async function readJson(response, fallbackMessage) {
+  let payload = null;
+
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
   }
 
-  return `${prefix}-${Date.now()}`;
+  if (!response.ok) {
+    const message =
+      payload?.error ||
+      payload?.message ||
+      `${fallbackMessage} (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+
+  return payload ?? {};
 }
 
-function sortByDateDescending(items, field) {
-  return [...items].sort((a, b) => {
-    const first = new Date(a[field] || 0).getTime();
-    const second = new Date(b[field] || 0).getTime();
-    return second - first;
-  });
+function timeValue(value) {
+  const time = new Date(value || 0).getTime();
+  return Number.isNaN(time) ? 0 : time;
 }
 
-function createInitialState(user) {
-  return {
-    services: INITIAL_SERVICES,
-    bookings: INITIAL_BOOKINGS,
-    activities: INITIAL_ACTIVITIES,
-    profile: createDefaultProfile(user),
-  };
+function monthKey(value) {
+  if (!value) return "";
+  return String(value).slice(0, 7);
 }
 
-/**
- * Dashboard-only state layer.
- *
- * It intentionally uses temporary seed data and localStorage because the
- * client does not expose service/booking APIs yet. Every action is isolated
- * here so it can later be swapped for real requests without touching the UI.
- */
-export function TechnicianDataProvider({ user, children }) {
-  const [state, setState] = useState(() => createInitialState(user));
+export function TechnicianDataProvider({ children }) {
+  const { data: session, isPending } = useSession();
+
+  const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  const [services, setServices] = useState([]);
+  const [bookings, setBookings] = useState([]);
+  const [activities, setActivities] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [hydrated, setHydrated] = useState(false);
 
-  // Load browser-persisted preview data after mount to avoid SSR mismatches.
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+  const requestRef = useRef(null);
 
-      if (raw) {
-        const stored = JSON.parse(raw);
+  const user = session?.user;
+  const userId = user?.id;
+  const userName = user?.name;
+  const userEmail = user?.email;
+  const userImage = user?.image;
 
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from browser storage after mount
-        setState((previous) => ({
-          services: Array.isArray(stored.services)
-            ? stored.services
-            : previous.services,
-          bookings: Array.isArray(stored.bookings)
-            ? stored.bookings
-            : previous.bookings,
-          activities: Array.isArray(stored.activities)
-            ? stored.activities
-            : previous.activities,
-          profile: {
-            ...previous.profile,
-            ...(stored.profile && typeof stored.profile === "object"
-              ? stored.profile
-              : {}),
-            name: stored.profile?.name || previous.profile.name,
-            email: previous.profile.email,
-            image: stored.profile?.image ?? previous.profile.image,
-            createdAt: previous.profile.createdAt,
-          },
-        }));
-      }
-    } catch {
-      // Local storage may be unavailable (private mode, quota). The dashboard
-      // still works with the in-memory mock data.
-    } finally {
-      setHydrated(true);
-    }
-  }, []);
+  // Load technician data from MongoDB through the authenticated API route.
+  // The initial `Promise.resolve()` keeps every state update asynchronous
+  // relative to the effect that triggers the load.
+  const fetchTechnicianData = useCallback(
+    () =>
+      Promise.resolve().then(async () => {
+        if (!userId) {
+          setProfile(DEFAULT_PROFILE);
+          setServices([]);
+          setBookings([]);
+          setActivities([]);
+          setLoading(false);
+          setHydrated(true);
+          return;
+        }
 
-  // Persist only after the initial read completes.
-  useEffect(() => {
-    if (!hydrated) return;
+        requestRef.current?.abort();
 
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore quota / disabled-storage errors.
-    }
-  }, [hydrated, state]);
+        const controller = new AbortController();
+        requestRef.current = controller;
 
-  const addActivity = useCallback((kind, title, description, at) => {
-    return {
-      id: makeId("act"),
-      kind,
-      title,
-      description,
-      at: at || new Date().toISOString(),
-    };
-  }, []);
+        setLoading(true);
+        setError(null);
 
-  const addService = useCallback(
-    (values) => {
-      const now = new Date().toISOString();
-      const service = {
-        ...values,
-        id: makeId("svc"),
-        status: "pending",
-        submittedAt: now,
-        reviewedAt: "",
-        rejectionReason: "",
-        views: 0,
-        bookingCount: 0,
-      };
+        try {
+          const response = await fetch(API_URL, {
+            method: "GET",
+            cache: "no-store",
+            credentials: "same-origin",
+            signal: controller.signal,
+          });
 
-      setState((previous) => ({
-        ...previous,
-        services: [service, ...previous.services],
-        activities: [
-          addActivity(
-            "service_submitted",
-            `${service.title} submitted for review`,
-            "Admin approval usually takes 1–2 business days.",
-            now
-          ),
-          ...previous.activities,
-        ].slice(0, 20),
-      }));
+          const data = await readJson(
+            response,
+            "Failed to load technician data."
+          );
 
-      return service;
-    },
-    [addActivity]
+          if (controller.signal.aborted) return;
+
+          setProfile(
+            mergeProfile(data.profile, {
+              name: userName,
+              email: userEmail,
+              image: userImage,
+            })
+          );
+          setServices((data.services || []).map(normalizeRecord));
+          setBookings((data.bookings || []).map(normalizeRecord));
+          setActivities((data.activities || []).map(normalizeRecord));
+        } catch (err) {
+          if (err?.name === "AbortError" || controller.signal.aborted) return;
+
+          setError(err.message || "Failed to load technician data.");
+        } finally {
+          if (!controller.signal.aborted) {
+            setLoading(false);
+            setHydrated(true);
+          }
+        }
+      }),
+    [userId, userName, userEmail, userImage]
   );
 
-  const updateService = useCallback(
-    (serviceId, values) => {
-      let updatedService = null;
+  useEffect(() => {
+    if (isPending) return;
 
-      setState((previous) => {
-        const services = previous.services.map((service) => {
-          if (service.id !== serviceId) return service;
+    fetchTechnicianData();
+  }, [isPending, fetchTechnicianData]);
 
-          updatedService = {
-            ...service,
-            ...values,
-            status: "pending",
-            reviewedAt: "",
-            rejectionReason: "",
-            resubmittedAt: new Date().toISOString(),
-          };
+  useEffect(() => {
+    return () => requestRef.current?.abort();
+  }, []);
 
-          return updatedService;
+  // Update technician profile
+  const updateProfile = async (values) => {
+    try {
+      const response = await fetch(`${API_URL}/profile`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(values),
+      });
+
+      const data = await readJson(response, "Failed to update profile.");
+
+      setProfile((previous) =>
+        mergeProfile(
+          {
+            ...previous,
+            ...data.profile,
+            // The account name/photo are synced through Better Auth, but these
+            // keep the dashboard coherent until the session refreshes.
+            name: toText(values?.name).trim() || data.profile?.name,
+            image: toText(values?.image).trim() || data.profile?.image,
+          },
+          user
+        )
+      );
+
+      return { success: true, data };
+    } catch (err) {
+      setError(err.message);
+      return { success: false, error: err.message };
+    }
+  };
+
+  // Add a new service.
+  //
+  // `NewServiceContent` calls this synchronously and renders the returned
+  // object while the request is in flight, so a provisional record is
+  // returned immediately. React state is only updated after the API succeeds.
+  const addService = (serviceData) => {
+    const provisional = {
+      id: `pending-${Date.now()}`,
+      ...serviceData,
+      status: "pending",
+      submittedAt: new Date().toISOString(),
+      reviewedAt: "",
+      rejectionReason: "",
+      views: 0,
+      bookingCount: 0,
+    };
+
+    (async () => {
+      try {
+        const response = await fetch(`${API_URL}/services`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(serviceData),
         });
 
-        if (!updatedService) return previous;
+        const data = await readJson(response, "Failed to add service.");
+        const service = normalizeRecord(data.service);
 
-        return {
-          ...previous,
-          services,
-          activities: [
-            addActivity(
-              "service_submitted",
-              `${updatedService.title} resubmitted for review`,
-              "Changes to a service require admin approval again.",
-              updatedService.resubmittedAt
-            ),
-            ...previous.activities,
-          ].slice(0, 20),
-        };
-      });
+        setServices((previous) => [service, ...previous]);
+      } catch (err) {
+        setError(err.message);
+      }
+    })();
 
-      return updatedService;
-    },
-    [addActivity]
-  );
+    return provisional;
+  };
 
-  const deleteService = useCallback((serviceId) => {
-    setState((previous) => {
-      const service = previous.services.find((item) => item.id === serviceId);
-      if (!service) return previous;
-
-      return {
-        ...previous,
-        services: previous.services.filter((item) => item.id !== serviceId),
-        activities: [
-          {
-            id: makeId("act"),
-            kind: "service_deleted",
-            title: `${service.title} was removed`,
-            description: "The service is no longer listed in your profile.",
-            at: new Date().toISOString(),
-          },
-          ...previous.activities,
-        ].slice(0, 20),
-      };
-    });
-  }, []);
-
-  const acceptBooking = useCallback(
-    (bookingId) => {
-      setState((previous) => {
-        const booking = previous.bookings.find((item) => item.id === bookingId);
-        if (!booking) return previous;
-
-        const acceptedAt = new Date().toISOString();
-
-        return {
-          ...previous,
-          bookings: previous.bookings.map((item) =>
-            item.id === bookingId
-              ? { ...item, status: "accepted", acceptedAt }
-              : item
-          ),
-          activities: [
-            addActivity(
-              "booking_accepted",
-              `Booking accepted for ${booking.customer.name}`,
-              `${booking.serviceTitle} · ${booking.date}`,
-              acceptedAt
-            ),
-            ...previous.activities,
-          ].slice(0, 20),
-        };
-      });
-    },
-    [addActivity]
-  );
-
-  const rejectBooking = useCallback(
-    (bookingId) => {
-      setState((previous) => {
-        const booking = previous.bookings.find((item) => item.id === bookingId);
-        if (!booking) return previous;
-
-        const rejectedAt = new Date().toISOString();
-
-        return {
-          ...previous,
-          bookings: previous.bookings.map((item) =>
-            item.id === bookingId
-              ? { ...item, status: "rejected", rejectedAt }
-              : item
-          ),
-          activities: [
-            addActivity(
-              "booking_rejected",
-              `Booking request declined for ${booking.customer.name}`,
-              `${booking.serviceTitle} · ${booking.date}`,
-              rejectedAt
-            ),
-            ...previous.activities,
-          ].slice(0, 20),
-        };
-      });
-    },
-    [addActivity]
-  );
-
-  const startBooking = useCallback(
-    (bookingId) => {
-      setState((previous) => {
-        const booking = previous.bookings.find((item) => item.id === bookingId);
-        if (!booking) return previous;
-
-        const startedAt = new Date().toISOString();
-
-        return {
-          ...previous,
-          bookings: previous.bookings.map((item) =>
-            item.id === bookingId
-              ? { ...item, status: "in_progress", startedAt }
-              : item
-          ),
-          activities: [
-            addActivity(
-              "booking_started",
-              `Job started for ${booking.customer.name}`,
-              `${booking.serviceTitle} · ${booking.date}`,
-              startedAt
-            ),
-            ...previous.activities,
-          ].slice(0, 20),
-        };
-      });
-    },
-    [addActivity]
-  );
-
-  const completeBooking = useCallback(
-    (bookingId) => {
-      setState((previous) => {
-        const booking = previous.bookings.find((item) => item.id === bookingId);
-        if (!booking) return previous;
-
-        const completedAt = new Date().toISOString();
-
-        return {
-          ...previous,
-          bookings: previous.bookings.map((item) =>
-            item.id === bookingId
-              ? { ...item, status: "completed", completedAt }
-              : item
-          ),
-          activities: [
-            addActivity(
-              "booking_completed",
-              `Booking completed for ${booking.customer.name}`,
-              `${booking.serviceTitle} · $${booking.amount} earned`,
-              completedAt
-            ),
-            ...previous.activities,
-          ].slice(0, 20),
-        };
-      });
-    },
-    [addActivity]
-  );
-
-  const updateProfile = useCallback((values) => {
-    setState((previous) => ({
-      ...previous,
-      profile: {
-        ...previous.profile,
-        ...values,
-        email: previous.profile.email,
-      },
-      activities: [
-        {
-          id: makeId("act"),
-          kind: "profile_updated",
-          title: "Profile details updated",
-          description: "Your technician profile was saved.",
-          at: new Date().toISOString(),
-        },
-        ...previous.activities,
-      ].slice(0, 20),
-    }));
-  }, []);
-
-  const resetMockData = useCallback(() => {
+  // Update an existing service
+  const updateService = async (serviceId, values) => {
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage errors — resetting the in-memory state still works.
+      const response = await fetch(`${API_URL}/services/${serviceId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(values),
+      });
+
+      const data = await readJson(response, "Failed to update service.");
+      const service = normalizeRecord(data.service);
+
+      setServices((previous) =>
+        previous.map((item) => (item.id === serviceId ? service : item))
+      );
+
+      return { success: true, service };
+    } catch (err) {
+      setError(err.message);
+      return { success: false, error: err.message };
     }
+  };
 
-    setState(createInitialState(user));
-  }, [user]);
+  // Delete a service
+  const deleteService = async (serviceId) => {
+    try {
+      const response = await fetch(`${API_URL}/services/${serviceId}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
 
-  const derived = useMemo(() => {
-    const { services, bookings, activities, profile } = state;
+      await readJson(response, "Failed to delete service.");
 
-    const totalServices = services.length;
+      setServices((previous) =>
+        previous.filter((item) => item.id !== serviceId)
+      );
+
+      return { success: true };
+    } catch (err) {
+      setError(err.message);
+      return { success: false, error: err.message };
+    }
+  };
+
+  // Update booking status
+  const updateBookingStatus = async (bookingId, status) => {
+    try {
+      const response = await fetch(`${API_URL}/bookings/${bookingId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ status }),
+      });
+
+      const data = await readJson(response, "Failed to update booking.");
+      const booking = normalizeRecord(data.booking);
+
+      setBookings((previous) =>
+        previous.map((item) => (item.id === bookingId ? booking : item))
+      );
+
+      return { success: true, booking };
+    } catch (err) {
+      setError(err.message);
+      return { success: false, error: err.message };
+    }
+  };
+
+  const acceptBooking = (bookingId) =>
+    updateBookingStatus(bookingId, "accepted");
+
+  const rejectBooking = (bookingId) =>
+    updateBookingStatus(bookingId, "rejected");
+
+  const startBooking = (bookingId) =>
+    updateBookingStatus(bookingId, "in_progress");
+
+  const completeBooking = (bookingId) =>
+    updateBookingStatus(bookingId, "completed");
+
+  // Refresh all technician data
+  const refreshData = useCallback(
+    () => fetchTechnicianData(),
+    [fetchTechnicianData]
+  );
+
+  // Kept for ProfileContent compatibility. Real records are never reset;
+  // this simply re-fetches the current MongoDB state.
+  const resetMockData = useCallback(() => {
+    fetchTechnicianData();
+  }, [fetchTechnicianData]);
+
+  const pendingBookings = useMemo(
+    () =>
+      bookings
+        .filter((booking) => booking.status === "pending")
+        .sort((a, b) => timeValue(b.createdAt) - timeValue(a.createdAt)),
+    [bookings]
+  );
+
+  const activeBookings = useMemo(
+    () =>
+      bookings
+        .filter(
+          (booking) =>
+            booking.status === "accepted" || booking.status === "in_progress"
+        )
+        .sort((a, b) => {
+          if (a.status !== b.status) {
+            return a.status === "in_progress" ? -1 : 1;
+          }
+          return timeValue(a.date) - timeValue(b.date);
+        }),
+    [bookings]
+  );
+
+  const completedBookings = useMemo(
+    () =>
+      bookings
+        .filter((booking) => booking.status === "completed")
+        .sort(
+          (a, b) =>
+            timeValue(b.completedAt || b.date) -
+            timeValue(a.completedAt || a.date)
+        ),
+    [bookings]
+  );
+
+  const stats = useMemo(() => {
     const approvedServices = services.filter(
       (service) => service.status === "approved"
     ).length;
@@ -394,107 +399,85 @@ export function TechnicianDataProvider({ user, children }) {
       (service) => service.status === "rejected"
     ).length;
 
-    const pendingBookings = sortByDateDescending(
-      bookings.filter((booking) => booking.status === "pending"),
-      "createdAt"
+    const pendingRequests = bookings.filter(
+      (booking) => booking.status === "pending"
+    ).length;
+    const activeBookingCount = bookings.filter(
+      (booking) =>
+        booking.status === "accepted" || booking.status === "in_progress"
+    ).length;
+
+    const sum = (items) =>
+      items.reduce((total, item) => total + (Number(item.amount) || 0), 0);
+
+    const completedItems = bookings.filter(
+      (booking) => booking.status === "completed"
     );
-    const activeBookings = sortByDateDescending(
+
+    const completedRevenue = sum(completedItems);
+    const activeRevenue = sum(
       bookings.filter(
         (booking) =>
           booking.status === "accepted" || booking.status === "in_progress"
-      ),
-      "date"
-    );
-    const completedBookings = sortByDateDescending(
-      bookings.filter((booking) => booking.status === "completed"),
-      "completedAt"
-    );
-
-    const completedRevenue = completedBookings.reduce(
-      (total, booking) => total + (Number(booking.amount) || 0),
-      0
-    );
-    const activeRevenue = activeBookings.reduce(
-      (total, booking) => total + (Number(booking.amount) || 0),
-      0
-    );
-    const pendingRevenue = pendingBookings.reduce(
-      (total, booking) => total + (Number(booking.amount) || 0),
-      0
-    );
-
-    const now = new Date();
-    const currentMonth = `${now.getUTCFullYear()}-${String(
-      now.getUTCMonth() + 1
-    ).padStart(2, "0")}`;
-    const monthlyEarnings = completedBookings
-      .filter(
-        (booking) =>
-          monthKey(booking.completedAt || booking.date) === currentMonth
       )
-      .reduce((total, booking) => total + (Number(booking.amount) || 0), 0);
+    );
+    const pendingRevenue = sum(
+      bookings.filter((booking) => booking.status === "pending")
+    );
+
+    const currentMonth = monthKey(new Date().toISOString());
+    const monthlyEarnings = sum(
+      completedItems.filter(
+        (booking) => monthKey(booking.completedAt || booking.date) === currentMonth
+      )
+    );
 
     return {
-      profile,
-      services,
-      bookings,
-      activities: sortByDateDescending(activities, "at"),
-      pendingBookings,
-      activeBookings,
-      completedBookings,
-      pendingServicesList: services.filter(
-        (service) => service.status === "pending"
-      ),
-      stats: {
-        totalServices,
-        approvedServices,
-        pendingServices,
-        rejectedServices,
-        totalBookings: bookings.length,
-        pendingRequests: pendingBookings.length,
-        activeBookingCount: activeBookings.length,
-        completedBookings: completedBookings.length,
-        completedRevenue,
-        activeRevenue,
-        pendingRevenue,
-        monthlyEarnings,
-        averageBooking: completedBookings.length
-          ? Math.round(completedRevenue / completedBookings.length)
+      totalServices: services.length,
+      approvedServices,
+      pendingServices,
+      rejectedServices,
+      totalBookings: bookings.length,
+      pendingRequests,
+      activeBookingCount,
+      completedBookings: completedItems.length,
+      completedRevenue,
+      activeRevenue,
+      pendingRevenue,
+      monthlyEarnings,
+      averageBooking:
+        completedItems.length > 0
+          ? completedRevenue / completedItems.length
           : 0,
-      },
     };
-  }, [state]);
+  }, [services, bookings]);
 
-  const value = useMemo(
-    () => ({
-      ...derived,
-      sessionUser: user,
-      hydrated,
-      addService,
-      updateService,
-      deleteService,
-      acceptBooking,
-      rejectBooking,
-      startBooking,
-      completeBooking,
-      updateProfile,
-      resetMockData,
-    }),
-    [
-      derived,
-      user,
-      hydrated,
-      addService,
-      updateService,
-      deleteService,
-      acceptBooking,
-      rejectBooking,
-      startBooking,
-      completeBooking,
-      updateProfile,
-      resetMockData,
-    ]
-  );
+  const value = {
+    profile,
+    sessionUser: user ?? null,
+    services,
+    bookings,
+    activities,
+    loading,
+    error,
+    hydrated,
+    stats,
+    pendingBookings,
+    activeBookings,
+    completedBookings,
+
+    updateProfile,
+    addService,
+    updateService,
+    deleteService,
+    updateBookingStatus,
+    acceptBooking,
+    rejectBooking,
+    startBooking,
+    completeBooking,
+    refreshData,
+    resetMockData,
+  };
 
   return (
     <TechnicianDataContext.Provider value={value}>
@@ -508,7 +491,7 @@ export function useTechnicianData() {
 
   if (!context) {
     throw new Error(
-      "useTechnicianData must be used inside a TechnicianDataProvider."
+      "useTechnicianData must be used inside TechnicianDataProvider"
     );
   }
 
