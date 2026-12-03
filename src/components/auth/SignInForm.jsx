@@ -1,289 +1,232 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import {
-  FaArrowRight,
-  FaCircleExclamation,
-  FaGoogle,
-  FaSpinner,
-} from "react-icons/fa6";
-import Logo from "@/components/shared/Logo";
-import { PasswordField, TextField } from "./FormField";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export default function SignUpForm() {
+  const router = useRouter();
 
-function validate(values) {
-  const errors = {};
-
-  if (!values.email.trim()) {
-    errors.email = "Please enter your email address.";
-  } else if (!EMAIL_PATTERN.test(values.email.trim())) {
-    errors.email = "Enter a valid email address.";
-  }
-
-  if (!values.password) {
-    errors.password = "Please enter your password.";
-  }
-
-  return errors;
-}
-
-/**
- * Sign-in form UI.
- *
- * Better Auth is not installed in this project yet, so the form performs
- * client-side validation only and reports that sign-in is not connected.
- * When the auth client is available, pass handlers from the page:
- *
- *   <SignInForm
- *     onSignIn={({ email, password, rememberMe }) =>
- *       authClient.signIn.email({ email, password, rememberMe, callbackURL: "/" })
- *     }
- *     onGoogleSignIn={() =>
- *       authClient.signIn.social({ provider: "google", callbackURL: "/" })
- *     }
- *   />
- *
- * Errors thrown by those handlers are shown in the form's alert area.
- */
-export default function SignInForm({ onSignIn, onGoogleSignIn }) {
-  const [values, setValues] = useState({
+  const [formData, setFormData] = useState({
+    fullName: "",
     email: "",
     password: "",
-    rememberMe: false,
+    confirmPassword: "",
+    role: "customer",
+    terms: false,
   });
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  const isBusy = isSubmitting || isGoogleLoading;
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  function handleChange(event) {
-    const { name, type, checked, value } = event.target;
-    const nextValue = type === "checkbox" ? checked : value;
+  const handleChange = (e) => {
+    const { name, value, type, checked } = e.target;
 
-    setValues((previous) => ({ ...previous, [name]: nextValue }));
+    setFormData((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? checked : value,
+    }));
+  };
 
-    if (errors[name]) {
-      setErrors((previous) => ({ ...previous, [name]: undefined }));
-    }
-    if (formError) setFormError("");
-    if (notice) setNotice("");
-  }
+  const handleSignUp = async (e) => {
+    e.preventDefault();
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+    setError("");
+    setSuccess("");
 
-    const nextErrors = validate(values);
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
-      setFormError("");
-      setNotice("");
-      document.getElementById(Object.keys(nextErrors)[0])?.focus();
-      return;
+    if (formData.password !== formData.confirmPassword) {
+      return setError("Passwords do not match!");
     }
 
-    setErrors({});
-    setFormError("");
-    setNotice("");
-
-    // No auth provider is connected yet — say so instead of faking a login.
-    if (!onSignIn) {
-      setNotice(
-        "Sign-in isn’t connected yet. Better Auth will be enabled soon."
-      );
-      return;
+    if (formData.password.length < 8) {
+      return setError("Password must be at least 8 characters.");
     }
 
-    setIsSubmitting(true);
+    if (!formData.terms) {
+      return setError("Please accept the Terms and Conditions.");
+    }
+
     try {
-      await onSignIn({
-        email: values.email.trim(),
-        password: values.password,
-        rememberMe: values.rememberMe,
+      setLoading(true);
+
+      const { data, error } = await authClient.signUp.email({
+        name: formData.fullName,
+        email: formData.email,
+        password: formData.password,
+        role: formData.role,
+        callbackURL: "/",
       });
-    } catch (error) {
-      setFormError(
-        error?.message ||
-          "We couldn’t sign you in. Check your email and password and try again."
-      );
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      setSuccess("Account created successfully!");
+
+      router.push("/");
+      router.refresh();
+    } catch (err) {
+      setError(err.message || "Something went wrong!");
     } finally {
-      setIsSubmitting(false);
+      setLoading(false);
     }
-  }
-
-  async function handleGoogleSignIn() {
-    setFormError("");
-    setNotice("");
-
-    if (!onGoogleSignIn) {
-      setNotice(
-        "Google sign-in will be available once authentication is connected."
-      );
-      return;
-    }
-
-    setIsGoogleLoading(true);
-    try {
-      await onGoogleSignIn();
-    } catch (error) {
-      setFormError(
-        error?.message || "Google sign-in failed. Please try again."
-      );
-    } finally {
-      setIsGoogleLoading(false);
-    }
-  }
+  };
 
   return (
-    <section
-      aria-labelledby="signin-heading"
-      className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-8"
-    >
-      <Logo className="mb-6" />
+    <section className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+      <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl">
 
-      <header>
-        <h1
-          id="signin-heading"
-          className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
-        >
-          Welcome Back
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          Sign in to access your account.
-        </p>
-      </header>
+        <div className="mb-8 text-center">
+          <h1 className="text-3xl font-bold text-slate-900">
+            Create Account
+          </h1>
 
-      <form className="mt-7 space-y-4" onSubmit={handleSubmit} noValidate>
-        <TextField
-          id="email"
-          name="email"
-          type="email"
-          label="Email Address"
-          placeholder="you@example.com"
-          autoComplete="email"
-          inputMode="email"
-          value={values.email}
-          onChange={handleChange}
-          error={errors.email}
-          required
-        />
+          <p className="mt-2 text-sm text-slate-500">
+            Join FixMate and get started today.
+          </p>
+        </div>
 
-        <PasswordField
-          id="password"
-          name="password"
-          label="Password"
-          placeholder="Enter your password"
-          autoComplete="current-password"
-          value={values.password}
-          onChange={handleChange}
-          error={errors.password}
-          required
-        />
+        <form onSubmit={handleSignUp} className="space-y-5">
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <label
-            htmlFor="rememberMe"
-            className="flex cursor-pointer items-center gap-2 text-sm text-slate-600"
-          >
+          {/* Full Name */}
+          <div>
+            <label className="mb-2 block text-sm font-medium text-slate-700">
+              Full Name
+            </label>
+
             <input
-              id="rememberMe"
-              name="rememberMe"
-              type="checkbox"
-              checked={values.rememberMe}
+              type="text"
+              name="fullName"
+              value={formData.fullName}
               onChange={handleChange}
-              className="h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 accent-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+              placeholder="Enter your full name"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
             />
-            Remember Me
-          </label>
+          </div>
 
-          <Link
-            href="/forgot-password"
-            className="text-sm font-semibold text-brand-600 underline-offset-2 hover:text-brand-700 hover:underline"
-          >
-            Forgot Password?
-          </Link>
-        </div>
+          {/* Email */}
+          <div>
+            <label className="mb-2 block text-sm font-medium text-slate-700">
+              Email Address
+            </label>
 
-        {formError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
-          >
-            <FaCircleExclamation
-              className="mt-0.5 h-4 w-4 shrink-0"
-              aria-hidden="true"
+            <input
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
+              placeholder="Enter your email"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
             />
-            <span>{formError}</span>
           </div>
-        )}
 
-        {notice && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-sm text-brand-800"
+          {/* Role */}
+          <div>
+            <label className="mb-2 block text-sm font-medium text-slate-700">
+              Register As
+            </label>
+
+            <select
+              name="role"
+              value={formData.role}
+              onChange={handleChange}
+              className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+            >
+              <option value="customer">Customer</option>
+              <option value="technician">Technician</option>
+            </select>
+          </div>
+
+          {/* Password */}
+          <div>
+            <label className="mb-2 block text-sm font-medium text-slate-700">
+              Password
+            </label>
+
+            <input
+              type="password"
+              name="password"
+              value={formData.password}
+              onChange={handleChange}
+              placeholder="Enter password"
+              required
+              minLength={8}
+              className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          {/* Confirm Password */}
+          <div>
+            <label className="mb-2 block text-sm font-medium text-slate-700">
+              Confirm Password
+            </label>
+
+            <input
+              type="password"
+              name="confirmPassword"
+              value={formData.confirmPassword}
+              onChange={handleChange}
+              placeholder="Confirm your password"
+              required
+              className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          {/* Terms */}
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="terms"
+              checked={formData.terms}
+              onChange={handleChange}
+              className="h-4 w-4 accent-indigo-600"
+            />
+
+            <label className="text-sm text-slate-600">
+              I agree to the Terms and Conditions.
+            </label>
+          </div>
+
+          {/* Error */}
+          {error && (
+            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+              {error}
+            </p>
+          )}
+
+          {/* Success */}
+          {success && (
+            <p className="rounded-lg bg-green-50 p-3 text-sm text-green-600">
+              {success}
+            </p>
+          )}
+
+          {/* Submit */}
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 py-3 font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {notice}
-          </div>
-        )}
+            {loading ? "Creating Account..." : "Create Account"}
+          </button>
 
-        <button
-          type="submit"
-          disabled={isBusy}
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-brand-600 to-indigo-600 px-4 text-sm font-semibold text-white shadow-lg shadow-brand-600/25 transition-all hover:from-brand-700 hover:to-indigo-700 hover:shadow-brand-700/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70 disabled:active:scale-100"
-        >
-          {isSubmitting ? (
-            <>
-              <FaSpinner className="h-4 w-4 animate-spin" aria-hidden="true" />
-              Signing in…
-            </>
-          ) : (
-            <>
-              Sign In
-              <FaArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </>
-          )}
-        </button>
+        </form>
 
-        <div className="relative py-1">
-          <div className="absolute inset-0 flex items-center" aria-hidden="true">
-            <span className="w-full border-t border-slate-200" />
-          </div>
-          <div className="relative flex justify-center">
-            <span className="bg-white px-3 text-xs font-medium tracking-wider text-slate-400">
-              OR CONTINUE WITH
-            </span>
-          </div>
-        </div>
+        <p className="mt-6 text-center text-sm text-slate-600">
+          Already have an account?{" "}
+          <button
+            type="button"
+            onClick={() => router.push("/sign-in")}
+            className="font-semibold text-indigo-600 hover:underline"
+          >
+            Sign In
+          </button>
+        </p>
 
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
-          disabled={isBusy}
-          className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
-        >
-          {isGoogleLoading ? (
-            <FaSpinner className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <FaGoogle className="h-4 w-4 text-[#4285F4]" aria-hidden="true" />
-          )}
-          {isGoogleLoading ? "Connecting…" : "Sign in with Google"}
-        </button>
-      </form>
-
-      <p className="mt-6 text-center text-sm text-slate-500">
-        Don’t have an account?{" "}
-        <Link
-          href="/sign-up"
-          className="font-semibold text-brand-600 underline-offset-2 hover:text-brand-700 hover:underline"
-        >
-          Sign Up
-        </Link>
-      </p>
+      </div>
     </section>
   );
 }

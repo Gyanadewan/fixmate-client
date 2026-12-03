@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -10,6 +11,7 @@ import {
   FaScrewdriverWrench,
   FaSpinner,
 } from "react-icons/fa6";
+
 import Logo from "@/components/shared/Logo";
 import { FieldError, PasswordField, TextField } from "./FormField";
 
@@ -29,14 +31,12 @@ const ACCOUNT_TYPES = [
 ];
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_PATTERN = /^\+?[\d\s()-]{7,18}$/;
 
 const EMPTY_VALUES = {
   fullName: "",
   email: "",
   password: "",
   confirmPassword: "",
-  phone: "",
   terms: false,
 };
 
@@ -67,12 +67,6 @@ function validate(values) {
     errors.confirmPassword = "Passwords do not match.";
   }
 
-  if (!values.phone.trim()) {
-    errors.phone = "Please enter your phone number.";
-  } else if (!PHONE_PATTERN.test(values.phone.trim())) {
-    errors.phone = "Enter a valid phone number.";
-  }
-
   if (!values.terms) {
     errors.terms = "You must accept the terms to continue.";
   }
@@ -80,21 +74,13 @@ function validate(values) {
   return errors;
 }
 
-/**
- * Sign-up form UI. Authentication is not connected yet, so the form only
- * performs client-side validation until `onSubmit` is wired to Better Auth.
- *
- * `onSubmit` receives:
- *   { fullName, email, password, phone, role }
- *
- * Only "customer" and "technician" roles are allowed. Admin accounts are
- * created through the database/seed process, never through this form.
- */
 export default function SignUpForm({
   initialRole = "customer",
   onSubmit,
 }) {
-  const safeInitialRole = initialRole === "technician" ? "technician" : "customer";
+  const safeInitialRole =
+    initialRole === "technician" ? "technician" : "customer";
+
   const [values, setValues] = useState(EMPTY_VALUES);
   const [role, setRole] = useState(safeInitialRole);
   const [errors, setErrors] = useState({});
@@ -105,11 +91,18 @@ export default function SignUpForm({
     const { name, type, checked, value } = event.target;
     const nextValue = type === "checkbox" ? checked : value;
 
-    setValues((previous) => ({ ...previous, [name]: nextValue }));
+    setValues((previous) => ({
+      ...previous,
+      [name]: nextValue,
+    }));
 
     if (errors[name]) {
-      setErrors((previous) => ({ ...previous, [name]: undefined }));
+      setErrors((previous) => ({
+        ...previous,
+        [name]: undefined,
+      }));
     }
+
     if (notice) setNotice("");
   }
 
@@ -117,17 +110,21 @@ export default function SignUpForm({
     event.preventDefault();
 
     const nextErrors = validate(values);
+
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       setNotice("");
-      document.getElementById(Object.keys(nextErrors)[0])?.focus();
+
+      document
+        .getElementById(Object.keys(nextErrors)[0])
+        ?.focus();
+
       return;
     }
 
     setErrors({});
     setNotice("");
 
-    // No auth provider is connected yet — say so instead of faking a signup.
     if (!onSubmit) {
       setNotice(
         "Account creation isn’t connected yet. Authentication will be enabled soon."
@@ -136,12 +133,12 @@ export default function SignUpForm({
     }
 
     setIsSubmitting(true);
+
     try {
       await onSubmit({
         fullName: values.fullName.trim(),
         email: values.email.trim(),
         password: values.password,
-        phone: values.phone.trim(),
         role,
       });
     } catch (error) {
@@ -167,6 +164,7 @@ export default function SignUpForm({
         >
           Create Your Account
         </h1>
+
         <p className="mt-2 text-sm leading-relaxed text-slate-500">
           Join FixMate and get reliable repair services.
         </p>
@@ -211,6 +209,7 @@ export default function SignUpForm({
             error={errors.password}
             required
           />
+
           <PasswordField
             id="confirmPassword"
             name="confirmPassword"
@@ -223,20 +222,6 @@ export default function SignUpForm({
             required
           />
         </div>
-
-        <TextField
-          id="phone"
-          name="phone"
-          type="tel"
-          label="Phone Number"
-          placeholder="+1 (555) 000-0000"
-          autoComplete="tel"
-          inputMode="tel"
-          value={values.phone}
-          onChange={handleChange}
-          error={errors.phone}
-          required
-        />
 
         <fieldset>
           <legend className="text-sm font-medium text-slate-700">
@@ -268,6 +253,7 @@ export default function SignUpForm({
                     onChange={() => setRole(accountType.value)}
                     className="sr-only"
                   />
+
                   <span
                     className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-colors ${
                       selected
@@ -288,6 +274,7 @@ export default function SignUpForm({
                       >
                         {accountType.label}
                       </span>
+
                       <span
                         className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border transition-colors ${
                           selected
@@ -301,6 +288,7 @@ export default function SignUpForm({
                         )}
                       </span>
                     </span>
+
                     <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
                       {accountType.description}
                     </span>
@@ -324,10 +312,12 @@ export default function SignUpForm({
               aria-describedby={errors.terms ? "terms-error" : undefined}
               className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 accent-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
             />
+
             <div className="text-sm leading-relaxed text-slate-600">
               <label htmlFor="terms" className="cursor-pointer">
                 I agree to FixMate’s
               </label>{" "}
+
               <Link
                 href="/terms"
                 className="font-semibold text-brand-600 underline-offset-2 hover:underline"
@@ -335,6 +325,7 @@ export default function SignUpForm({
                 Terms of Service
               </Link>{" "}
               and{" "}
+
               <Link
                 href="/privacy"
                 className="font-semibold text-brand-600 underline-offset-2 hover:underline"
@@ -344,6 +335,7 @@ export default function SignUpForm({
               .
             </div>
           </div>
+
           <FieldError id="terms-error" message={errors.terms} />
         </div>
 
@@ -379,6 +371,7 @@ export default function SignUpForm({
           <div className="absolute inset-0 flex items-center" aria-hidden="true">
             <span className="w-full border-t border-slate-200" />
           </div>
+
           <div className="relative flex justify-center">
             <span className="bg-white px-3 text-xs font-medium tracking-wider text-slate-400 uppercase">
               or
@@ -402,6 +395,7 @@ export default function SignUpForm({
 
       <p className="mt-6 text-center text-sm text-slate-500">
         Already have an account?{" "}
+
         <Link
           href="/sign-in"
           className="font-semibold text-brand-600 underline-offset-2 hover:text-brand-700 hover:underline"

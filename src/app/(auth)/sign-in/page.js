@@ -23,7 +23,7 @@ export default function SignInPage() {
           {/* When Better Auth is configured, pass the auth client handlers:
               onSignIn={({ email, password, rememberMe }) => authClient.signIn.email(...)}
               onGoogleSignIn={() => authClient.signIn.social({ provider: "google" })} */}
-          <SignInForm />
+          <SignInForm/>
         </div>
       </div>
     </div>

@@ -1,7 +1,6 @@
 import { Geist, Geist_Mono } from "next/font/google";
-import Navbar from "@/components/shared/Navbar";
+import SiteChrome from "@/components/shared/SiteChrome";
 import "./globals.css";
-import Footer from "@/components/shared/Footer";
 
 
 const geistSans = Geist({
@@ -27,11 +26,7 @@ export default function RootLayout({ children }) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Navbar />
-        <main id="main-content" className="flex-1">
-          {children}
-        </main>
-        <Footer/>
+        <SiteChrome>{children}</SiteChrome>
       </body>
     </html>
   );
