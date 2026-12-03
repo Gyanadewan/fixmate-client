@@ -17,7 +17,7 @@ import { getRoleMeta } from "./roles";
 const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/services", label: "Services" },
-  { href: "/about", label: "How It Works" },
+  { href: "/how-it-works", label: "How It Works" },
 ];
 
 function isActiveRoute(pathname, href) {

@@ -66,7 +66,7 @@ export default function SignUpContent() {
         <SignUpPromo />
 
         <div className="mx-auto w-full max-w-xl lg:max-w-none">
-          <SignUpForm handleGoogleSignUp={handleGoogleSignUp } onSubmit={handleSignUp} />
+          <SignUpForm handleGoogleSignUp={ handleGoogleSignUp} onSubmit={handleSignUp} />
         </div>
       </div>
     </div>

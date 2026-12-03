@@ -80,7 +80,7 @@ export default function SignInForm() {
 
       const { error } = await authClient.signIn.social({
         provider,
-        callbackURL: "/",
+        callbackURL: "/callback",
       });
 
       if (error) {
@@ -123,7 +123,7 @@ export default function SignInForm() {
           </div>
 
           {/* Social Login */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex justify-center items-center">
             <button
               type="button"
               disabled={!!socialLoading}
@@ -136,22 +136,6 @@ export default function SignInForm() {
                 <span className="font-bold text-lg">G</span>
               )}
               Google
-            </button>
-
-            <button
-              type="button"
-              disabled={!!socialLoading}
-              onClick={() => handleSocialSignIn("github")}
-              className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-            >
-              {socialLoading === "github" ? (
-                <Loader2 size={18} className="animate-spin" />
-              ) : (
-                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                  <path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.53v-2.07c-3.1.68-3.75-1.32-3.75-1.32-.5-1.29-1.24-1.63-1.24-1.63-1.01-.69.08-.68.08-.68 1.12.08 1.7 1.15 1.7 1.15.99 1.7 2.6 1.21 3.23.92.1-.72.39-1.21.7-1.49-2.47-.28-5.06-1.24-5.06-5.5 0-1.22.44-2.21 1.15-2.99-.12-.28-.5-1.42.11-2.95 0 0 .94-.3 3.05 1.14a10.63 10.63 0 0 1 5.55 0c2.11-1.44 3.04-1.14 3.04-1.14.61 1.53.23 2.67.11 2.95.72.78 1.15 1.77 1.15 2.99 0 4.27-2.6 5.22-5.08 5.49.4.35.75 1.02.75 2.06V22c0 .29.2.64.77.53A11.1 11.1 0 0 0 12 .9Z" />
-                </svg>
-              )}
-              GitHub
             </button>
           </div>
 

@@ -382,7 +382,7 @@ export default function SignUpForm({
 
         <button
           type="button"
-          onClick={handleGoogleSignUp()}
+          onClick={handleGoogleSignUp}
           className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
         >
           <FaGoogle className="h-4 w-4 text-[#4285F4]" aria-hidden="true" />
