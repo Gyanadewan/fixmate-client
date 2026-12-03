@@ -26,9 +26,11 @@ export default function SignUpContent() {
 
     toast.success("Account created successfully!");
 
-    router.push(
-      formData.role === "technician" ? "/technician" : "/customer"
-    );
+     if (formData.role === "technician") {
+      router.push("/dashboard/technician");
+    } else {
+      router.push("/dashboard/customer");
+    }
   }
 
   return (

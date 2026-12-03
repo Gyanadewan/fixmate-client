@@ -162,7 +162,7 @@ export default function UserMenu({ user, onSignOut }) {
           Dashboard
         </Link>
         <Link
-          href="/dashboard/profile"
+          href="/dashboard/customer/profile"
           role="menuitem"
           onClick={() => setOpen(false)}
           className={itemClass}
