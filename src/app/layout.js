@@ -1,5 +1,7 @@
 import { Geist, Geist_Mono } from "next/font/google";
+import { ToastContainer } from "react-toastify";
 import SiteChrome from "@/components/shared/SiteChrome";
+import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
 
 
@@ -27,6 +29,16 @@ export default function RootLayout({ children }) {
     >
       <body className="min-h-full flex flex-col">
         <SiteChrome>{children}</SiteChrome>
+        <ToastContainer
+          position="top-right"
+          autoClose={3500}
+          newestOnTop
+          closeOnClick
+          pauseOnFocusLoss
+          draggable
+          pauseOnHover
+          theme="colored"
+        />
       </body>
     </html>
   );

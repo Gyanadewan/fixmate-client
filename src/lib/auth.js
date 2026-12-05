@@ -26,6 +26,25 @@ export const auth = betterAuth({
     },
   },
 
+  databaseHooks: {
+    user: {
+      create: {
+        // Public sign-up may choose customer or technician. Admin access is
+        // only granted later from the admin dashboard or directly in MongoDB.
+        before: async (user) => {
+          const requestedRole = String(user.role || "customer").toLowerCase();
+
+          return {
+            data: {
+              ...user,
+              role: requestedRole === "technician" ? "technician" : "customer",
+            },
+          };
+        },
+      },
+    },
+  },
+
   socialProviders: {
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID,

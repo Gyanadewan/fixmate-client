@@ -20,6 +20,8 @@ export default function CustomerProfilePage() {
 
   useEffect(() => {
     if (user) {
+      // Sync the editable fields once the Better Auth session resolves.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setProfile((prev) => ({
         ...prev,
         name: user.name || "",

@@ -60,7 +60,7 @@ export default function ReviewsPage() {
             </h2>
 
             <p className="mt-3 text-sm leading-6 text-gray-500">
-              "{review.comment}"
+              &ldquo;{review.comment}&rdquo;
             </p>
 
             <p className="mt-5 border-t border-gray-100 pt-4 text-xs text-gray-400">
