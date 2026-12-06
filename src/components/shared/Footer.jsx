@@ -14,6 +14,8 @@ import {
   FaEnvelope,
   FaTools,
 } from "react-icons/fa";
+import { FaWrench } from "react-icons/fa6";
+import Logo from "./Logo";
 
 const Footer = () => {
   const quickLinks = [
@@ -53,13 +55,7 @@ const Footer = () => {
           {/* Brand */}
           <div>
             <Link href="/" className="inline-flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-xl text-white shadow-lg shadow-indigo-500/20">
-                <FaTools />
-              </div>
-
-              <span className="text-2xl font-extrabold text-white">
-                Fix<span className="text-indigo-400">Mate</span>
-              </span>
+                <Logo></Logo>
             </Link>
 
             <p className="mt-6 max-w-xs text-sm leading-7 text-gray-400">

@@ -20,7 +20,7 @@ export default function Logo({ href = "/", className = "", compact = false }) {
         />
       </span>
       {!compact && (
-        <span className="text-xl font-bold tracking-tight text-slate-900">
+        <span className="text-xl font-bold tracking-tight text-gray-500">
           Fix<span className="text-brand-600">Mate</span>
         </span>
       )}

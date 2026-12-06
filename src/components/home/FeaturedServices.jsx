@@ -24,10 +24,10 @@ export default async function FeaturedServices() {
             <FaCircleCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Admin-approved services
           </span>
-          <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h2 className="mt-4 text-2xl font-bold tracking-tight text-gray-200 sm:text-3xl">
             Book a repair you can trust
           </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
             These services have been reviewed by FixMate and are ready to book
             with a verified technician.
           </p>
