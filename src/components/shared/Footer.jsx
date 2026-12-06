@@ -54,9 +54,7 @@ const Footer = () => {
 
           {/* Brand */}
           <div>
-            <Link href="/" className="inline-flex items-center gap-3">
                 <Logo></Logo>
-            </Link>
 
             <p className="mt-6 max-w-xs text-sm leading-7 text-gray-400">
               Your trusted partner for all home service needs.
