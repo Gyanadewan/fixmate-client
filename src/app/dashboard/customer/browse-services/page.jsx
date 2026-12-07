@@ -1,144 +1,115 @@
-
-"use client";
-
-import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { FiSearch, FiMapPin, FiArrowRight } from "react-icons/fi";
+import { getApprovedServices } from "@/lib/services";
 
-const services = [
-  {
-    id: 1,
-    title: "AC Repair",
-    category: "Electrical",
-    technician: "Rahim Ahmed",
-    price: "৳1200",
-    location: "Chattogram",
-  },
-  {
-    id: 2,
-    title: "Plumbing Service",
-    category: "Plumbing",
-    technician: "Karim Hasan",
-    price: "৳800",
-    location: "Chattogram",
-  },
-  {
-    id: 3,
-    title: "Home Cleaning",
-    category: "Cleaning",
-    technician: "Sakib Islam",
-    price: "৳1500",
-    location: "Chattogram",
-  },
-  {
-    id: 4,
-    title: "Electrical Repair",
-    category: "Electrical",
-    technician: "Hasan Mahmud",
-    price: "৳1000",
-    location: "Chattogram",
-  },
-];
+export const dynamic = "force-dynamic";
 
-export default function BrowseServicesPage() {
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("All");
-
-  const filteredServices = services.filter((service) => {
-    const matchesSearch =
-      service.title.toLowerCase().includes(search.toLowerCase()) ||
-      service.technician.toLowerCase().includes(search.toLowerCase());
-
-    const matchesCategory =
-      category === "All" || service.category === category;
-
-    return matchesSearch && matchesCategory;
-  });
+export default async function BrowseServicesPage() {
+  const services = await getApprovedServices();
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">
-          Browse Services
-        </h1>
-        <p className="mt-2 text-sm text-gray-500">
-          Find the right technician for your needs.
-        </p>
-      </div>
+    <main className="min-h-screen bg-gray-50 px-4 py-12">
+      <div className="mx-auto max-w-7xl">
+        {/* Header */}
+        <div className="mb-10 text-center">
+          <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-blue-600">
+            FixMate Services
+          </p>
 
-      {/* Search and Filter */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:flex-row">
-        <div className="relative flex-1">
-          <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search services or technicians..."
-            className="w-full rounded-xl border border-gray-200 py-3 pl-11 pr-4 text-sm outline-none focus:border-indigo-500"
-          />
+          <h1 className="text-3xl font-bold text-gray-900 md:text-4xl">
+            Find the Right Repair Service
+          </h1>
+
+          <p className="mx-auto mt-3 max-w-2xl text-gray-600">
+            Explore our approved repair services and find trusted technicians
+            for your home appliances and devices.
+          </p>
         </div>
 
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-indigo-500"
-        >
-          <option value="All">All Categories</option>
-          <option value="Electrical">Electrical</option>
-          <option value="Plumbing">Plumbing</option>
-          <option value="Cleaning">Cleaning</option>
-        </select>
-      </div>
-
-      {/* Service Cards */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-        {filteredServices.map((service) => (
-          <div
-            key={service.id}
-            className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <span className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600">
-                {service.category}
-              </span>
-              <span className="text-lg font-bold text-indigo-600">
-                {service.price}
-              </span>
-            </div>
-
-            <h2 className="text-lg font-bold text-gray-800">
-              {service.title}
+        {/* Services */}
+        {services.length === 0 ? (
+          <div className="rounded-xl border border-gray-200 bg-white py-16 text-center">
+            <h2 className="text-xl font-semibold text-gray-800">
+              No services available
             </h2>
-
-            <p className="mt-2 text-sm text-gray-500">
-              Technician: {service.technician}
+            <p className="mt-2 text-gray-500">
+              Approved services will appear here.
             </p>
-
-            <p className="mt-3 flex items-center gap-2 text-xs text-gray-400">
-              <FiMapPin />
-              {service.location}
-            </p>
-
-            <Link
-              href="/services"
-              className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
-            >
-              View Service <FiArrowRight />
-            </Link>
           </div>
-        ))}
-      </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {services.map((service) => (
+              <div
+                key={service._id}
+                className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg"
+              >
+                {/* Image */}
+                <div className="relative h-52 w-full bg-gray-100">
+                  {service.image ? (
+                    <Image
+                      src={service.image}
+                      alt={service.title || "Repair service"}
+                      fill
+                      sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                      className="object-cover"
+                      unoptimized
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-gray-400">
+                      No Image Available
+                    </div>
+                  )}
+                </div>
 
-      {filteredServices.length === 0 && (
-        <div className="rounded-2xl bg-white p-10 text-center">
-          <p className="font-semibold text-gray-700">
-            No services found!
-          </p>
-          <p className="mt-2 text-sm text-gray-400">
-            Try another search or category.
-          </p>
-        </div>
-      )}
-    </div>
+                {/* Content */}
+                <div className="p-5">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
+                      {service.category || "General"}
+                    </span>
+
+                    <span className="font-bold text-blue-600">
+                      ${service.price ?? 0}
+                    </span>
+                  </div>
+
+                  <h2 className="mb-2 line-clamp-1 text-xl font-bold text-gray-900">
+                    {service.title || "Untitled Service"}
+                  </h2>
+
+                  <p className="mb-4 line-clamp-2 min-h-12 text-sm text-gray-600">
+                    {service.description || "Professional repair service."}
+                  </p>
+
+                  <div className="mb-5 space-y-2 text-sm text-gray-500">
+                    <p>
+                      <span className="font-medium text-gray-700">
+                        Technician:
+                      </span>{" "}
+                      {service.technicianName || "Not available"}
+                    </p>
+
+                    <p>
+                      <span className="font-medium text-gray-700">
+                        Location:
+                      </span>{" "}
+                      {service.location || "Not specified"}
+                    </p>
+                  </div>
+
+                  {/* Details Button */}
+                  <Link
+                    href={`/services/${service._id}`}
+                    className="block w-full rounded-lg bg-blue-600 px-4 py-3 text-center font-semibold text-white transition hover:bg-blue-700"
+                  >
+                    View Details
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </main>
   );
 }

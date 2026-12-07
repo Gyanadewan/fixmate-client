@@ -59,7 +59,7 @@ export default function ServiceCard({ service }) {
           </div>
 
           <Link
-            href={`/services/${service.id}`}
+            href={`/services/${service._id}`}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm shadow-brand-600/25 transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
           >
             Details

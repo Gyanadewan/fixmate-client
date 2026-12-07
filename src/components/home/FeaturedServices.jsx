@@ -44,7 +44,7 @@ export default async function FeaturedServices() {
 
       <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {services.map((service) => (
-          <ServiceCard key={service.id} service={service} />
+          <ServiceCard key={service._id} service={service} />
         ))}
       </div>
     </section>

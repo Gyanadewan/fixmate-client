@@ -9,14 +9,12 @@ export async function proxy(request) {
 
   const { pathname } = request.nextUrl;
 
-  // If user is not logged in
   if (!session) {
     return NextResponse.redirect(new URL("/sign-in", request.url));
   }
 
   const role = session.user.role;
 
-  // Redirect users to their own dashboard
   if (
     pathname.startsWith("/dashboard/customer") &&
     role !== "customer"
