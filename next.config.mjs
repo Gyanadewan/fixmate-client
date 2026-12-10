@@ -54,6 +54,14 @@ const nextConfig = {
         source: "/api/payments/:path*",
         destination: `${expressApiUrl}/api/payments/:path*`,
       },
+      {
+        source: "/api/reviews",
+        destination: `${expressApiUrl}/api/reviews`,
+      },
+      {
+        source: "/api/reviews/:path*",
+        destination: `${expressApiUrl}/api/reviews/:path*`,
+      },
     ];
   },
 

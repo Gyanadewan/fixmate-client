@@ -7,14 +7,13 @@ import Link from "next/link";
 
 import DashboardCard from "@/components/dashboard/customar/CustomerDashboardCard";
 import { authClient } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api-client";
 
 import {
   FiArrowRight,
   FiSearch,
   FiCalendar,
 } from "react-icons/fi";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const statusStyles = {
   pending: "bg-amber-100 text-amber-700",
@@ -68,41 +67,9 @@ export default function CustomerDashboard() {
         setLoading(true);
         setError("");
 
-        // Step 1: Get JWT token
-        const tokenResponse = await fetch(
-          `${API_URL}/api/auth/token`,
-          {
-            method: "POST",
-            credentials: "include",
-          }
-        );
-
-        const tokenData = await tokenResponse.json();
-
-        if (!tokenResponse.ok || !tokenData.token) {
-          throw new Error(
-            tokenData.message || "Unable to get authentication token"
-          );
-        }
-
-        // Step 2: Get customer bookings
-        const response = await fetch(
-          `${API_URL}/api/bookings/me`,
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${tokenData.token}`,
-            },
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            data.message || "Failed to load bookings"
-          );
-        }
+        // The request is same-origin and proxied to Express, so the Better
+        // Auth cookie authenticates it (no manual JWT round-trip needed).
+        const data = await apiRequest("/api/bookings/me");
 
         setBookings(data.bookings || []);
       } catch (err) {
@@ -318,7 +285,7 @@ export default function CustomerDashboard() {
             </h3>
 
             <p className="mt-1 text-sm text-gray-500">
-              You haven't booked any services yet.
+              You haven&apos;t booked any services yet.
             </p>
 
             <Link
@@ -349,12 +316,15 @@ export default function CustomerDashboard() {
                     className="hover:bg-gray-50"
                   >
                     <td className="px-5 py-4">
-                      <p className="font-semibold text-gray-800">
+                      <Link
+                        href={`/dashboard/customer/my-bookings/${booking._id}`}
+                        className="font-semibold text-gray-800 hover:text-indigo-600"
+                      >
                         {booking.serviceTitle || "Service"}
-                      </p>
+                      </Link>
 
                       <p className="mt-1 text-xs text-gray-400">
-                        #{booking._id}
+                        #{String(booking._id).slice(-8)}
                       </p>
                     </td>
 

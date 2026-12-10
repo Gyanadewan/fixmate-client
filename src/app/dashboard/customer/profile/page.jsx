@@ -3,13 +3,23 @@
 
 import { useState, useEffect } from "react";
 import { authClient } from "@/lib/auth-client";
-import { FiUser, FiMail, FiPhone, FiMapPin } from "react-icons/fi";
+import {
+  FiUser,
+  FiMail,
+  FiPhone,
+  FiMapPin,
+  FiAlertCircle,
+  FiCheckCircle,
+} from "react-icons/fi";
 
 export default function CustomerProfilePage() {
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending, refetch } = authClient.useSession();
   const user = session?.user;
 
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
 
   const [profile, setProfile] = useState({
     name: "",
@@ -19,16 +29,16 @@ export default function CustomerProfilePage() {
   });
 
   useEffect(() => {
-    if (user) {
-      // Sync the editable fields once the Better Auth session resolves.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setProfile((prev) => ({
-        ...prev,
-        name: user.name || "",
-        email: user.email || "",
-        phone: user.phoneNumber || "",
-      }));
-    }
+    if (!user) return;
+
+    // Sync the editable fields once the Better Auth session resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProfile({
+      name: user.name || "",
+      email: user.email || "",
+      phone: user.phone || user.phoneNumber || "",
+      address: user.address || "",
+    });
   }, [user]);
 
   const handleChange = (e) => {
@@ -36,13 +46,58 @@ export default function CustomerProfilePage() {
       ...profile,
       [e.target.name]: e.target.value,
     });
+
+    setSaved(false);
   };
 
-  const handleSubmit = (e) => {
+  const handleCancel = () => {
+    setProfile({
+      name: user?.name || "",
+      email: user?.email || "",
+      phone: user?.phone || user?.phoneNumber || "",
+      address: user?.address || "",
+    });
+    setError("");
+    setEditing(false);
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // TODO: Connect profile update API
-    setEditing(false);
+    const name = profile.name.trim();
+
+    if (!name) {
+      setError("Please enter your full name.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError("");
+      setSaved(false);
+
+      // Better Auth endpoint (declared in src/lib/auth.js additionalFields).
+      const { error: updateError } = await authClient.updateUser({
+        name,
+        phone: profile.phone.trim(),
+        address: profile.address.trim(),
+      });
+
+      if (updateError) {
+        throw new Error(
+          updateError.message || "Unable to update your profile."
+        );
+      }
+
+      await refetch();
+
+      setEditing(false);
+      setSaved(true);
+    } catch (err) {
+      setError(err.message || "Unable to update your profile.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const fields = [
@@ -68,6 +123,20 @@ export default function CustomerProfilePage() {
           Manage your personal information.
         </p>
       </div>
+
+      {saved && (
+        <div className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-700">
+          <FiCheckCircle size={18} />
+          Your profile has been updated.
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
+          <FiAlertCircle size={18} />
+          {error}
+        </div>
+      )}
 
       <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-8 flex flex-wrap items-center gap-4 border-b border-gray-100 pb-6">
@@ -100,7 +169,7 @@ export default function CustomerProfilePage() {
                     <Icon className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
 
                     <input
-                      type="text"
+                      type={field.name === "email" ? "email" : "text"}
                       name={field.name}
                       value={profile[field.name]}
                       onChange={handleChange}
@@ -117,7 +186,11 @@ export default function CustomerProfilePage() {
             {!editing ? (
               <button
                 type="button"
-                onClick={() => setEditing(true)}
+                onClick={() => {
+                  setSaved(false);
+                  setError("");
+                  setEditing(true);
+                }}
                 className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
               >
                 Edit Profile
@@ -126,15 +199,17 @@ export default function CustomerProfilePage() {
               <>
                 <button
                   type="submit"
-                  className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
+                  disabled={saving}
+                  className="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Save Changes
+                  {saving ? "Saving..." : "Save Changes"}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setEditing(false)}
-                  className="rounded-xl border border-gray-200 px-6 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+                  onClick={handleCancel}
+                  disabled={saving}
+                  className="rounded-xl border border-gray-200 px-6 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-60"
                 >
                   Cancel
                 </button>

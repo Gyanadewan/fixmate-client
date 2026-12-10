@@ -23,6 +23,20 @@ export const auth = betterAuth({
         defaultValue: "customer",
         input: true,
       },
+      // Customer profile fields. Declaring them here lets the profile page
+      // persist them through Better Auth's /api/auth/update-user endpoint.
+      phone: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
+      address: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
     },
   },
 

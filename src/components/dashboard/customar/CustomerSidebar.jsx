@@ -77,7 +77,10 @@ export default function CustomerSidebar({ onNavigate }) {
 
         {menuItems.map((item) => {
           const Icon = item.icon;
-          const active = pathname === item.href;
+          const active =
+            item.href === "/dashboard/customer"
+              ? pathname === item.href
+              : pathname.startsWith(item.href);
 
           return (
             <Link

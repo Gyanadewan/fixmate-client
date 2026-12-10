@@ -1,9 +1,10 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api-client";
 import { FiStar, FiMessageSquare } from "react-icons/fi";
 
 function formatDate(date) {
@@ -30,6 +31,29 @@ export default function ReviewsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const loadReviews = useCallback(
+    () =>
+      Promise.resolve().then(async () => {
+        try {
+          setLoading(true);
+          setError("");
+
+          const data = await apiRequest("/api/reviews/my-reviews");
+
+          setReviews(
+            Array.isArray(data)
+              ? data
+              : data.reviews || []
+          );
+        } catch (err) {
+          setError(err.message || "Something went wrong.");
+        } finally {
+          setLoading(false);
+        }
+      }),
+    []
+  );
+
   useEffect(() => {
     if (isPending) return;
 
@@ -38,42 +62,8 @@ export default function ReviewsPage() {
       return;
     }
 
-    async function fetchReviews() {
-      try {
-        setLoading(true);
-        setError("");
-
-        const response = await fetch(
-          "/api/reviews/my-reviews",
-          {
-            method: "GET",
-            credentials: "include",
-            cache: "no-store",
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            data?.error || "Failed to fetch reviews."
-          );
-        }
-
-        setReviews(
-          Array.isArray(data)
-            ? data
-            : data.reviews || []
-        );
-      } catch (err) {
-        setError(err.message || "Something went wrong.");
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchReviews();
-  }, [isPending, user, router]);
+    loadReviews();
+  }, [isPending, user, router, loadReviews]);
 
   if (isPending || !user) {
     return (
@@ -119,7 +109,10 @@ export default function ReviewsPage() {
           <p className="text-sm text-red-600">{error}</p>
 
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => {
+              setError("");
+              loadReviews();
+            }}
             className="mt-3 text-sm font-semibold text-red-700 underline"
           >
             Try again

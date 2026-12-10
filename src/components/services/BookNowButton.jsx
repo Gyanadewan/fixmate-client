@@ -18,9 +18,8 @@ import {
   Textarea,
 } from "@/components/dashboard/technician/ui/FormControls";
 import { useSession } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/technician/utils";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const buttonClass =
   "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white shadow-lg shadow-brand-600/25 transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2";
@@ -102,37 +101,15 @@ export default function BookNowButton({ service }) {
       return;
     }
 
-    if (!API_URL) {
-      toast.error("API URL is not configured.");
-      return;
-    }
-
     setSubmitting(true);
 
     try {
-      // Step 1: Get JWT token from Express backend
-      const tokenResponse = await fetch(
-        `${API_URL}/api/auth/token`,
-        {
-          method: "POST",
-          credentials: "include",
-        }
-      );
-
-      const tokenData = await tokenResponse.json();
-
-      if (!tokenResponse.ok || !tokenData.token) {
-        throw new Error(
-          tokenData.error || "Authentication failed. Please login again."
-        );
-      }
-
-      // Step 2: Send booking request with JWT
-      const response = await fetch(`${API_URL}/api/bookings`, {
+      // Same-origin request; Express authenticates it with the Better Auth
+      // cookie forwarded by the Next.js rewrite.
+      const data = await apiRequest("/api/bookings", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${tokenData.token}`,
         },
         body: JSON.stringify({
           serviceId: service._id,
@@ -142,14 +119,6 @@ export default function BookNowButton({ service }) {
           notes: values.notes.trim(),
         }),
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data?.error || "Unable to create the booking."
-        );
-      }
 
       toast.success("Booking request sent to the technician.");
 

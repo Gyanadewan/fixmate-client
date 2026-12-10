@@ -3,7 +3,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useSession } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api-client";
 
 import {
   FiCalendar,
@@ -11,11 +13,9 @@ import {
   FiAlertCircle,
   FiRefreshCw,
   FiCheckCircle,
+  FiArrowRight,
 } from "react-icons/fi";
 import StripeCheckoutButton from "@/components/payments/StripeCheckoutButton";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 const filters = [
   "All",
@@ -35,6 +35,9 @@ const statusStyles = {
   rejected: "bg-red-100 text-red-700",
   cancelled: "bg-gray-100 text-gray-700",
 };
+
+// Mirrors BOOKING_TRANSITIONS on the Express server.
+const cancellableStatuses = ["pending", "accepted", "in_progress"];
 
 function formatStatus(status) {
   return String(status || "pending")
@@ -58,38 +61,9 @@ function formatDate(date) {
   });
 }
 
-// Get JWT token
-async function getAuthToken() {
-  const response = await fetch(`${API_URL}/api/auth/token`, {
-    method: "POST",
-    credentials: "include",
-    cache: "no-store",
-  });
-
-  const data = await response.json();
-
-  if (!response.ok || !data.token) {
-    throw new Error(data.message || "Authentication failed");
-  }
-
-  return data.token;
-}
-
-// Get customer bookings
-async function getCustomerBookings(token) {
-  const response = await fetch(`${API_URL}/api/bookings/me`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-    cache: "no-store",
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.message || "Failed to fetch bookings");
-  }
+// Get customer bookings (same-origin; cookie session is verified by Express)
+async function getCustomerBookings() {
+  const data = await apiRequest("/api/bookings/me");
 
   return data.bookings || [];
 }
@@ -104,23 +78,64 @@ export default function MyBookingsPage() {
   const [filter, setFilter] = useState("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [cancelTarget, setCancelTarget] = useState("");
+  const [cancelling, setCancelling] = useState(false);
 
   // Load bookings
-  const loadBookings = useCallback(async () => {
+  const loadBookings = useCallback(
+    () =>
+      Promise.resolve().then(async () => {
+        try {
+          setLoading(true);
+          setError("");
+
+          const data = await getCustomerBookings();
+
+          setBookings(data);
+        } catch (err) {
+          setError(err.message || "Something went wrong");
+        } finally {
+          setLoading(false);
+        }
+      }),
+    []
+  );
+
+  // Cancel a booking through the existing Express endpoint.
+  const cancelBooking = async (bookingId) => {
+    if (!bookingId) return;
+
     try {
-      setLoading(true);
-      setError("");
+      setCancelling(true);
+      setActionError("");
 
-      const token = await getAuthToken();
-      const data = await getCustomerBookings(token);
+      await apiRequest(
+        `/api/bookings/${bookingId}/cancel`,
+        { method: "PATCH" }
+      );
 
-      setBookings(data);
+      setBookings((previous) =>
+        previous.map((booking) =>
+          (booking._id || booking.id) === bookingId
+            ? {
+                ...booking,
+                status: "cancelled",
+                cancelledAt: new Date().toISOString(),
+              }
+            : booking
+        )
+      );
+
+      setCancelTarget("");
     } catch (err) {
-      setError(err.message || "Something went wrong");
+      setActionError(
+        err.message || "Could not cancel this booking."
+      );
     } finally {
-      setLoading(false);
+      setCancelling(false);
     }
-  }, []);
+  };
 
   // Authentication check
   useEffect(() => {
@@ -234,12 +249,20 @@ export default function MyBookingsPage() {
         </div>
       )}
 
+      {/* Action Error Message */}
+      {actionError && (
+        <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+          <FiAlertCircle size={20} className="mt-0.5 shrink-0" />
+          <p>{actionError}</p>
+        </div>
+      )}
+
       {/* Booking List */}
       {!error && (
         <div className="space-y-4">
 
           {filteredBookings.map((booking) => {
-            const id = booking._id;
+            const id = booking._id || booking.id;
 
             const status = String(
               booking.status || "pending"
@@ -270,6 +293,8 @@ export default function MyBookingsPage() {
               status === "completed" &&
               !isPaid &&
               Number(price) > 0;
+
+            const canCancel = cancellableStatuses.includes(status);
 
             return (
               <div
@@ -324,6 +349,65 @@ export default function MyBookingsPage() {
                     Address: {booking.address}
                   </p>
                 )}
+
+                {/* Actions */}
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <Link
+                    href={`/dashboard/customer/my-bookings/${id}`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50"
+                  >
+                    View Details
+                    <FiArrowRight size={14} />
+                  </Link>
+
+                  {status === "completed" && (
+                    <Link
+                      href={`/dashboard/customer/my-bookings/${id}#review`}
+                      className="rounded-xl border border-amber-200 px-4 py-2 text-sm font-semibold text-amber-600 transition hover:bg-amber-50"
+                    >
+                      Review Service
+                    </Link>
+                  )}
+
+                  {canCancel && cancelTarget !== id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError("");
+                        setCancelTarget(id);
+                      }}
+                      className="rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                    >
+                      Cancel Booking
+                    </button>
+                  )}
+
+                  {canCancel && cancelTarget === id && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-red-50 px-3 py-2">
+                      <span className="text-sm font-medium text-red-700">
+                        Cancel this booking?
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => cancelBooking(id)}
+                        disabled={cancelling}
+                        className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+                      >
+                        {cancelling ? "Cancelling..." : "Yes, cancel"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setCancelTarget("")}
+                        disabled={cancelling}
+                        className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-60"
+                      >
+                        Keep
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 {/* Paid Status */}
                 {isPaid && (

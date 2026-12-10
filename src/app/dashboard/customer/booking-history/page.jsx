@@ -3,7 +3,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useSession } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api-client";
 
 import {
   FiCheckCircle,
@@ -11,9 +13,6 @@ import {
   FiAlertCircle,
   FiRefreshCw,
 } from "react-icons/fi";
-
-const API_URL =
-  process.env.EXPRESS_API_URL || "http://localhost:5000";
 
 function formatDate(date) {
   if (!date) return "Date unavailable";
@@ -30,41 +29,7 @@ function formatDate(date) {
 }
 
 async function getCustomerBookings() {
-  const tokenResponse = await fetch(
-    `${API_URL}/api/auth/token`,
-    {
-      method: "POST",
-      credentials: "include",
-      cache: "no-store",
-    }
-  );
-
-  const tokenData = await tokenResponse.json();
-
-  if (!tokenResponse.ok) {
-    throw new Error(
-      tokenData.message || "Authentication failed"
-    );
-  }
-
-  const response = await fetch(
-    `${API_URL}/api/bookings/me`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${tokenData.token}`,
-      },
-      cache: "no-store",
-    }
-  );
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      data.message || "Failed to fetch booking history"
-    );
-  }
+  const data = await apiRequest("/api/bookings/me");
 
   return data.bookings || [];
 }
@@ -80,26 +45,28 @@ export default function BookingHistoryPage() {
   const [error, setError] = useState("");
 
   async function loadHistory() {
-    try {
-      setLoading(true);
-      setError("");
+    return Promise.resolve().then(async () => {
+      try {
+        setLoading(true);
+        setError("");
 
-      const data = await getCustomerBookings();
+        const data = await getCustomerBookings();
 
-      const history = data.filter((booking) =>
-        ["completed", "cancelled"].includes(
-          String(booking.status || "").toLowerCase()
-        )
-      );
+        const history = data.filter((booking) =>
+          ["completed", "cancelled"].includes(
+            String(booking.status || "").toLowerCase()
+          )
+        );
 
-      setBookings(history);
-    } catch (err) {
-      setError(
-        err.message || "Something went wrong"
-      );
-    } finally {
-      setLoading(false);
-    }
+        setBookings(history);
+      } catch (err) {
+        setError(
+          err.message || "Something went wrong"
+        );
+      } finally {
+        setLoading(false);
+      }
+    });
   }
 
   useEffect(() => {
@@ -193,7 +160,7 @@ export default function BookingHistoryPage() {
             const isCompleted =
               item.status === "completed";
 
-            const id = item._id;
+            const id = item._id || item.id;
 
             const service =
               item.serviceTitle || "Unknown Service";
@@ -256,6 +223,13 @@ export default function BookingHistoryPage() {
                   >
                     {isCompleted ? "Completed" : "Cancelled"}
                   </span>
+
+                  <Link
+                    href={`/dashboard/customer/my-bookings/${id}`}
+                    className="mt-3 block text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                  >
+                    View details
+                  </Link>
                 </div>
               </div>
             );

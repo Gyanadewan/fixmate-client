@@ -7,9 +7,7 @@ import {
   FiRefreshCw,
   FiAlertCircle,
 } from "react-icons/fi";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+import { apiRequest } from "@/lib/api-client";
 
 export default function StripeCheckoutButton({ booking }) {
   const [loading, setLoading] = useState(false);
@@ -20,46 +18,17 @@ export default function StripeCheckoutButton({ booking }) {
       setLoading(true);
       setError("");
 
-      // Get JWT token
-      const tokenResponse = await fetch(
-        `${API_URL}/api/auth/token`,
-        {
-          method: "POST",
-          credentials: "include",
-          cache: "no-store",
-        }
-      );
-
-      const tokenData = await tokenResponse.json();
-
-      if (!tokenResponse.ok || !tokenData.token) {
-        throw new Error(
-          tokenData.message || "Authentication failed"
-        );
-      }
-
-      // Create Stripe Checkout Session
-      const response = await fetch(
-        `${API_URL}/api/payments/create-checkout`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokenData.token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            bookingId: booking._id,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.message || "Unable to create payment session"
-        );
-      }
+      // Same-origin request: the Next.js rewrite proxies it to Express and
+      // forwards the Better Auth cookie used by the payment endpoints.
+      const data = await apiRequest("/api/payments/create-checkout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          bookingId: booking._id || booking.id,
+        }),
+      });
 
       const checkoutUrl = data.checkoutUrl || data.url;
 

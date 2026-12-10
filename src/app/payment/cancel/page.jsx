@@ -25,7 +25,7 @@ export default function PaymentCancelPage() {
         </h1>
 
         <p className="mt-3 text-sm leading-6 text-gray-500">
-          Your payment was not completed. Don't worry,
+          Your payment was not completed. Don&apos;t worry,
           your booking is still available.
           You can try making the payment again.
         </p>
@@ -44,7 +44,7 @@ export default function PaymentCancelPage() {
         <div className="mt-7 space-y-3">
 
           <Link
-            href="/dashboard/customer/bookings"
+            href="/dashboard/customer/my-bookings"
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700"
           >
             <FiRefreshCw size={18} />

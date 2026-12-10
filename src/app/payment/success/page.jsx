@@ -4,9 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { FiCheckCircle, FiRefreshCw, FiAlertCircle } from "react-icons/fi";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+import { apiRequest } from "@/lib/api-client";
 
 export default function PaymentSuccessPage() {
   const [loading, setLoading] = useState(true);
@@ -24,39 +22,10 @@ export default function PaymentSuccessPage() {
           throw new Error("Stripe session ID not found");
         }
 
-        // Get JWT token
-        const tokenResponse = await fetch(
-          `${API_URL}/api/auth/token`,
-          {
-            method: "POST",
-            credentials: "include",
-            cache: "no-store",
-          }
+        // Verify payment through the same-origin Express proxy.
+        const data = await apiRequest(
+          `/api/payments/session/${encodeURIComponent(sessionId)}`
         );
-
-        const tokenData = await tokenResponse.json();
-
-        if (!tokenResponse.ok || !tokenData.token) {
-          throw new Error("Authentication failed");
-        }
-
-        // Verify payment through Express Backend
-        const response = await fetch(
-          `${API_URL}/api/payments/session/${encodeURIComponent(sessionId)}`,
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${tokenData.token}`,
-            },
-            cache: "no-store",
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.message || "Payment verification failed");
-        }
 
         if (data.paymentStatus === "paid") {
           setPaid(true);
@@ -64,7 +33,7 @@ export default function PaymentSuccessPage() {
           throw new Error("Payment has not been confirmed yet");
         }
       } catch (err) {
-        setError(err.message);
+        setError(err.message || "Payment verification failed");
       } finally {
         setLoading(false);
       }
@@ -96,7 +65,7 @@ export default function PaymentSuccessPage() {
         </p>
 
         <Link
-          href="/dashboard/customer/bookings"
+          href="/dashboard/customer/my-bookings"
           className="mt-6 rounded-xl bg-indigo-600 px-6 py-3 text-white"
         >
           My Bookings
