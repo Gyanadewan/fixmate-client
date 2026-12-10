@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -24,45 +25,100 @@ import StatCard from "../ui/StatCard";
 import StatusBadge from "../ui/StatusBadge";
 
 export default function EarningsContent() {
-  const { bookings, completedBookings, stats } = useTechnicianData();
-  const monthly = getMonthlyEarnings(bookings, 6);
-  const maxMonthly = Math.max(...monthly.map((month) => month.total), 1);
+  const { bookings = [] } = useTechnicianData();
+
+  // Only successfully paid bookings count as earnings
+  const paidBookings = bookings.filter(
+    (booking) =>
+      booking.status === "completed" &&
+      booking.paymentStatus === "paid"
+  );
+
+  const now = new Date();
+
+  const monthly = getMonthlyEarnings(paidBookings, 6);
+
+  const maxMonthly = Math.max(
+    ...monthly.map((month) => month.total),
+    1
+  );
+
   const currentMonthKey = monthly[monthly.length - 1]?.key;
+
+  const completedRevenue = paidBookings.reduce(
+    (total, booking) =>
+      total + Number(booking.finalAmount ?? booking.amount ?? 0),
+    0
+  );
+
+  const currentMonthEarnings = paidBookings
+    .filter((booking) => {
+      const date = new Date(
+        booking.paidAt || booking.completedAt || booking.date
+      );
+
+      return (
+        date.getMonth() === now.getMonth() &&
+        date.getFullYear() === now.getFullYear()
+      );
+    })
+    .reduce(
+      (total, booking) =>
+        total + Number(booking.finalAmount ?? booking.amount ?? 0),
+      0
+    );
+
+  const activeBookings = bookings.filter(
+    (booking) =>
+      ["pending", "accepted", "in_progress"].includes(
+        booking.status
+      )
+  );
+
+  const activeRevenue = activeBookings.reduce(
+    (total, booking) =>
+      total + Number(booking.finalAmount ?? booking.amount ?? 0),
+    0
+  );
+
+  const averageBooking = paidBookings.length
+    ? completedRevenue / paidBookings.length
+    : 0;
+
+  const stats = {
+    completedRevenue,
+    monthlyEarnings: currentMonthEarnings,
+    completedBookings: paidBookings.length,
+    averageBooking,
+    activeRevenue,
+    activeBookingCount: activeBookings.length,
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Business"
         title="Earnings"
-        description="Track completed revenue, monthly performance, and your full earnings history."
+        description="Track successfully paid revenue and your earnings history."
         actions={
           <Link
             href="/dashboard/technician/bookings/completed"
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
           >
-            <FaCalendarCheck
-              className="h-3.5 w-3.5 text-slate-400"
-              aria-hidden="true"
-            />
+            <FaCalendarCheck className="h-3.5 w-3.5 text-slate-400" />
             Completed bookings
           </Link>
         }
       />
 
-      <section className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-brand-700 via-brand-600 to-indigo-600 p-6 text-white shadow-lg shadow-brand-700/20 sm:p-8">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10"
-        >
-          <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-          <div className="absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-accent-300/20 blur-3xl" />
-        </div>
+      <section className="relative isolate overflow-hidden rounded-3xl bg-linear-to-br from-brand-700 via-brand-600 to-indigo-600 p-6 text-white shadow-lg sm:p-8">
+        <div className="absolute -right-20 -top-24 -z-10 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
 
         <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <div className="flex items-center gap-2 text-brand-100">
               <span className="grid h-8 w-8 place-items-center rounded-xl bg-white/15">
-                <FaWallet className="h-4 w-4" aria-hidden="true" />
+                <FaWallet className="h-4 w-4" />
               </span>
               <p className="text-sm font-medium">Total earnings</p>
             </div>
@@ -72,14 +128,15 @@ export default function EarningsContent() {
             </p>
 
             <p className="mt-2 max-w-md text-sm leading-relaxed text-brand-100">
-              From {stats.completedBookings} completed booking
-              {stats.completedBookings === 1 ? "" : "s"}. Pending and active
-              bookings are not included until the work is completed.
+              Earnings from {stats.completedBookings} successfully
+              paid booking
+              {stats.completedBookings === 1 ? "" : "s"}.
+              Completed but unpaid bookings are not included.
             </p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:min-w-[25rem]">
-            <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
+            <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
               <p className="text-xs font-medium text-brand-100">
                 This month
               </p>
@@ -87,11 +144,11 @@ export default function EarningsContent() {
                 {formatCurrency(stats.monthlyEarnings)}
               </p>
               <p className="mt-1 text-[11px] text-brand-200">
-                Completed revenue
+                Successfully paid
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
+            <div className="rounded-2xl border border-white/15 bg-white/10 p-4">
               <p className="text-xs font-medium text-brand-100">
                 Active pipeline
               </p>
@@ -99,8 +156,7 @@ export default function EarningsContent() {
                 {formatCurrency(stats.activeRevenue)}
               </p>
               <p className="mt-1 text-[11px] text-brand-200">
-                {stats.activeBookingCount} active booking
-                {stats.activeBookingCount === 1 ? "" : "s"}
+                {stats.activeBookingCount} active bookings
               </p>
             </div>
           </div>
@@ -111,29 +167,31 @@ export default function EarningsContent() {
         <StatCard
           label="Monthly earnings"
           value={formatCurrency(stats.monthlyEarnings)}
-          hint="Completed bookings this month"
+          hint="Successfully paid this month"
           icon={FaMoneyBillWave}
           tone="brand"
         />
+
         <StatCard
-          label="Completed bookings"
+          label="Paid bookings"
           value={stats.completedBookings}
-          hint="All-time completed jobs"
+          hint="All-time successfully paid jobs"
           icon={FaCircleCheck}
           tone="emerald"
         />
+
         <StatCard
           label="Average per booking"
           value={formatCurrency(stats.averageBooking)}
-          hint="Across completed bookings"
+          hint="Across paid bookings"
           icon={FaReceipt}
           tone="violet"
         />
       </div>
 
       <SectionCard
-        title="Completed Booking Revenue"
-        description="Revenue recorded from completed bookings over the last six months."
+        title="Monthly Earnings"
+        description="Revenue from successfully paid bookings over the last six months."
         icon={FaMoneyBillWave}
         action={
           <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 ring-inset">
@@ -144,8 +202,12 @@ export default function EarningsContent() {
         <div className="flex h-52 items-end gap-2 sm:gap-4">
           {monthly.map((month) => {
             const height = month.total
-              ? Math.max(6, Math.round((month.total / maxMonthly) * 100))
+              ? Math.max(
+                  6,
+                  Math.round((month.total / maxMonthly) * 100)
+                )
               : 3;
+
             const isCurrent = month.key === currentMonthKey;
 
             return (
@@ -154,31 +216,30 @@ export default function EarningsContent() {
                 className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
                 title={`${month.label}: ${formatCurrency(month.total)}`}
               >
-                <span
-                  className={`text-[10px] font-semibold sm:text-xs ${
-                    month.total ? "text-slate-600" : "text-slate-300"
-                  }`}
-                >
-                  {month.total ? formatCurrency(month.total) : "—"}
+                <span className="text-[10px] font-semibold text-slate-600 sm:text-xs">
+                  {month.total
+                    ? formatCurrency(month.total)
+                    : "—"}
                 </span>
 
                 <div className="flex w-full flex-1 items-end">
                   <div
                     className={`w-full rounded-t-lg transition-all duration-500 ${
                       isCurrent
-                        ? "bg-linear-to-t from-brand-700 to-brand-400 group-hover:from-brand-800 group-hover:to-brand-500"
+                        ? "bg-linear-to-t from-brand-700 to-brand-400"
                         : month.total
                           ? "bg-slate-200 group-hover:bg-slate-300"
                           : "bg-slate-100"
                     }`}
                     style={{ height: `${height}%` }}
-                    aria-hidden="true"
                   />
                 </div>
 
                 <span
                   className={`text-[11px] font-medium ${
-                    isCurrent ? "text-brand-700" : "text-slate-400"
+                    isCurrent
+                      ? "text-brand-700"
+                      : "text-slate-400"
                   }`}
                 >
                   {month.label}
@@ -189,36 +250,35 @@ export default function EarningsContent() {
         </div>
 
         <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
-          Only completed bookings count toward earnings. Accepting a request
-          does not add revenue until the booking is marked complete.
+          Only successfully paid bookings count toward earnings.
+          Completing work alone does not add revenue.
         </p>
       </SectionCard>
 
       <SectionCard
         title="Earnings History"
-        description="Every completed booking that contributed to your earnings."
+        description="Bookings that have been successfully paid by customers."
         icon={FaReceipt}
         action={
           <span className="text-xs font-medium text-slate-500">
-            {completedBookings.length} record
-            {completedBookings.length === 1 ? "" : "s"}
+            {paidBookings.length} records
           </span>
         }
         bodyClassName="p-0"
       >
-        {completedBookings.length === 0 ? (
+        {paidBookings.length === 0 ? (
           <div className="p-5 sm:p-6">
             <EmptyState
               icon={FaReceipt}
-              title="No earnings history yet"
-              description="Completed bookings will appear here with their revenue."
+              title="No paid earnings yet"
+              description="Your earnings will appear here after customers successfully complete their payments."
               action={
                 <Link
-                  href="/dashboard/technician/bookings/active"
+                  href="/dashboard/technician/bookings/completed"
                   className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
                 >
-                  View active bookings
-                  <FaArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  View completed bookings
+                  <FaArrowRight className="h-3.5 w-3.5" />
                 </Link>
               }
             />
@@ -229,52 +289,53 @@ export default function EarningsContent() {
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                    <th scope="col" className="px-5 py-3">
-                      Date
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Booking
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Service
-                    </th>
-                    <th scope="col" className="px-4 py-3">
-                      Customer
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right">
-                      Amount
-                    </th>
-                    <th scope="col" className="px-5 py-3 text-right">
-                      Status
-                    </th>
+                    <th className="px-5 py-3">Date</th>
+                    <th className="px-4 py-3">Booking</th>
+                    <th className="px-4 py-3">Service</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-5 py-3 text-right">Status</th>
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-slate-100">
-                  {completedBookings.map((booking) => (
+                  {paidBookings.map((booking) => (
                     <tr
                       key={booking.id}
                       className="transition-colors hover:bg-slate-50/70"
                     >
                       <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-500">
-                        {formatDate(booking.completedAt || booking.date)}
+                        {formatDate(
+                          booking.paidAt ||
+                          booking.completedAt ||
+                          booking.date
+                        )}
                       </td>
+
                       <td className="px-4 py-3.5 font-mono text-xs font-medium text-slate-600">
-                        {booking.id.toUpperCase()}
+                        {booking.id?.toUpperCase()}
                       </td>
+
                       <td className="px-4 py-3.5">
                         <p className="max-w-[14rem] truncate font-medium text-slate-800">
                           {booking.serviceTitle}
                         </p>
                       </td>
+
                       <td className="px-4 py-3.5 text-slate-600">
-                        {booking.customer.name}
+                        {booking.customer?.name || "Customer"}
                       </td>
+
                       <td className="px-4 py-3.5 text-right font-semibold text-slate-900">
-                        {formatCurrency(booking.amount)}
+                        {formatCurrency(
+                          booking.finalAmount ??
+                          booking.amount ??
+                          0
+                        )}
                       </td>
+
                       <td className="px-5 py-3.5 text-right">
-                        <StatusBadge status="completed" />
+                        <StatusBadge status="paid" />
                       </td>
                     </tr>
                   ))}
@@ -283,26 +344,37 @@ export default function EarningsContent() {
             </div>
 
             <ul className="divide-y divide-slate-100 sm:hidden">
-              {completedBookings.map((booking) => (
+              {paidBookings.map((booking) => (
                 <li key={booking.id} className="p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-slate-900">
                         {booking.serviceTitle}
                       </p>
+
                       <p className="mt-0.5 truncate text-xs text-slate-500">
-                        {booking.customer.name}
+                        {booking.customer?.name || "Customer"}
                       </p>
                     </div>
-                    <StatusBadge status="completed" />
+
+                    <StatusBadge status="paid" />
                   </div>
 
                   <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
                     <span className="text-xs text-slate-500">
-                      {formatDate(booking.completedAt || booking.date)}
+                      {formatDate(
+                        booking.paidAt ||
+                        booking.completedAt ||
+                        booking.date
+                      )}
                     </span>
+
                     <span className="text-sm font-bold text-slate-900">
-                      {formatCurrency(booking.amount)}
+                      {formatCurrency(
+                        booking.finalAmount ??
+                        booking.amount ??
+                        0
+                      )}
                     </span>
                   </div>
                 </li>

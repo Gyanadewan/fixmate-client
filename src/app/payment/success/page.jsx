@@ -128,7 +128,7 @@ export default function PaymentSuccessPage() {
         </p>
 
         <Link
-          href="/dashboard/customer/bookings"
+          href="/dashboard/customer/my-bookings"
           className="mt-7 block rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white hover:bg-indigo-700"
         >
           View My Bookings
