@@ -4,14 +4,14 @@
  * Customer pages call routes such as `/api/bookings/*` without a host. The
  * Next.js rewrites (next.config.mjs) forward those requests to Express while
  * keeping the Better Auth cookie on the same origin. Express verifies that
- * cookie in its `verifyToken` middleware.
+ * cookie.
  */
 const baseURL = process.env.NEXT_PUBLIC_API_URL
 export async function apiRequest(path, options = {}) {
   const { headers, ...rest } = options;
 
   let response;
-
+ console.log(options)
   try {
     response = await fetch(`${baseURL}${path}`, {
       ...rest,
@@ -24,8 +24,7 @@ export async function apiRequest(path, options = {}) {
 
       headers: {
         Accept: "application/json",
-        ...(options || {}),
-        authorization: "bearer "+ options.token
+        ...headers,
       },
     });
   } catch (error) {

@@ -68,7 +68,7 @@ export default function CustomerDashboard() {
         setError("");
 
         // The request is same-origin and proxied to Express, so the Better
-        // Auth cookie authenticates it (no manual JWT round-trip needed).
+        // Auth cookie authenticates it.
         const data = await apiRequest("/api/bookings/me");
 
         setBookings(data.bookings || []);
