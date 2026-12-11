@@ -24,7 +24,8 @@ export async function apiRequest(path, options = {}) {
 
       headers: {
         Accept: "application/json",
-        ...(headers || {}),
+        ...(options || {}),
+        authorization: "bearer "+ options.token
       },
     });
   } catch (error) {

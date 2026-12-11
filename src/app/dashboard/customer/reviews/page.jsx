@@ -26,33 +26,11 @@ export default function ReviewsPage() {
 
   const { data: session, isPending } = useSession();
   const user = session?.user;
-
+ 
+   console.log(session)
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  const loadReviews = useCallback(
-    () =>
-      Promise.resolve().then(async () => {
-        try {
-          setLoading(true);
-          setError("");
-
-          const data = await apiRequest("/api/reviews/my-reviews");
-
-          setReviews(
-            Array.isArray(data)
-              ? data
-              : data.reviews || []
-          );
-        } catch (err) {
-          setError(err.message || "Something went wrong.");
-        } finally {
-          setLoading(false);
-        }
-      }),
-    []
-  );
 
   useEffect(() => {
     if (isPending) return;
@@ -62,8 +40,28 @@ export default function ReviewsPage() {
       return;
     }
 
+    async function loadReviews() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const data = await apiRequest(
+          "/api/reviews/my-reviews",
+          session?.session
+        );
+
+        setReviews(
+          Array.isArray(data) ? data : data.reviews || []
+        );
+      } catch (err) {
+        setError(err.message || "Something went wrong.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
     loadReviews();
-  }, [isPending, user, router, loadReviews]);
+  }, [isPending, user, router, session]);
 
   if (isPending || !user) {
     return (
