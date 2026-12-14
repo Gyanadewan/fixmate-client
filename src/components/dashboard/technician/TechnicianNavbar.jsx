@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -72,6 +73,10 @@ const menuLinkClass =
 export default function TechnicianNavbar({ user, onMenuClick }) {
   const pathname = usePathname();
   const router = useRouter();
+
+  const { data: session } = authClient.useSession();
+  const loggedInUser = session?.user;
+
   const { profile, pendingBookings, stats } = useTechnicianData();
   const pageMeta = resolvePageMeta(pathname);
 
@@ -295,11 +300,14 @@ export default function TechnicianNavbar({ user, onMenuClick }) {
               className="flex items-center gap-2 rounded-full border border-transparent p-1 pr-1.5 transition-colors hover:border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 sm:pr-2"
             >
               <UserAvatar
-                user={{ name: profile.name, image: profile.image }}
+                user={{
+                  name: loggedInUser?.name,
+                  image: loggedInUser?.image,
+                }}
                 size="sm"
               />
               <span className="hidden max-w-28 truncate text-sm font-semibold text-slate-700 sm:block">
-                {profile.name || "Technician"}
+                {loggedInUser?.name || "Technician"}
               </span>
               <FaChevronDown
                 className={`hidden h-3 w-3 text-slate-400 transition-transform duration-200 sm:block ${
@@ -320,19 +328,22 @@ export default function TechnicianNavbar({ user, onMenuClick }) {
             >
               <div className="mb-1 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
                 <UserAvatar
-                  user={{ name: profile.name, image: profile.image }}
+                  user={{
+                    name: loggedInUser?.name,
+                    image: loggedInUser?.image,
+                  }}
                 />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">
-                    {profile.name || "Technician"}
+                    {loggedInUser?.name || "Technician"}
                   </p>
-                  {profile.email && (
+                  {loggedInUser?.email && (
                     <p className="truncate text-xs text-slate-500">
-                      {profile.email}
+                      {loggedInUser.email}
                     </p>
                   )}
                   <RoleBadge
-                    role={user?.role || "technician"}
+                    role={loggedInUser?.role || "technician"}
                     className="mt-1.5"
                   />
                 </div>

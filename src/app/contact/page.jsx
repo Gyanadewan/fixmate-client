@@ -1,8 +1,10 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "react-toastify";
 import {
   FiSearch,
   FiPlus,
@@ -21,6 +23,8 @@ import {
   FiShield,
   FiZap,
 } from "react-icons/fi";
+import { useSession } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api-client";
 
 const categories = [
   "All Discussions",
@@ -32,76 +36,166 @@ const categories = [
   "General",
 ];
 
-const initialPosts = [
-  {
-    id: 1,
-    name: "Rahim Ahmed",
-    role: "Customer",
-    category: "AC Repair",
-    time: "15 minutes ago",
-    title: "Why is my AC cooling less than before?",
-    description:
-      "My AC is running continuously but the room is not getting cold enough. I cleaned the filters recently. What could be the reason? Any suggestions from experienced technicians?",
-    avatar: "RA",
-    color: "bg-blue-100 text-blue-700",
-    likes: 24,
-    comments: 12,
-    tags: ["AC", "Cooling Problem", "Help"],
-    liked: false,
-    featured: true,
-  },
-  {
-    id: 2,
-    name: "Sakib Hasan",
-    role: "Verified Technician",
-    category: "Laptop & PC",
-    time: "1 hour ago",
-    title: "5 simple ways to keep your laptop healthy",
-    description:
-      "Regular cleaning, proper ventilation and battery care can increase your laptop's lifespan. Here are some practical tips I recommend to every customer.",
-    avatar: "SH",
-    color: "bg-purple-100 text-purple-700",
-    likes: 48,
-    comments: 18,
-    tags: ["Laptop Care", "Tips", "Maintenance"],
-    liked: false,
-    featured: false,
-  },
-  {
-    id: 3,
-    name: "Nusrat Jahan",
-    role: "Customer",
-    category: "Smartphone",
-    time: "3 hours ago",
-    title: "Phone battery draining too quickly. Any advice?",
-    description:
-      "My phone battery is draining very fast even when I am not using it. Is this a software issue or should I replace the battery?",
-    avatar: "NJ",
-    color: "bg-pink-100 text-pink-700",
-    likes: 16,
-    comments: 9,
-    tags: ["Battery", "Smartphone"],
-    liked: false,
-    featured: false,
-  },
-  {
-    id: 4,
-    name: "Imran Hossain",
-    role: "Verified Technician",
-    category: "Refrigerator",
-    time: "5 hours ago",
-    title: "Important refrigerator maintenance tips",
-    description:
-      "Keep your refrigerator efficient by maintaining proper temperature, cleaning the condenser coils and avoiding overloading. Sharing a few tips from my experience.",
-    avatar: "IH",
-    color: "bg-emerald-100 text-emerald-700",
-    likes: 32,
-    comments: 14,
-    tags: ["Refrigerator", "Maintenance"],
-    liked: false,
-    featured: false,
-  },
+const avatarColors = [
+  "bg-blue-100 text-blue-700",
+  "bg-purple-100 text-purple-700",
+  "bg-pink-100 text-pink-700",
+  "bg-emerald-100 text-emerald-700",
+  "bg-indigo-100 text-indigo-700",
 ];
+
+function getInitials(name) {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (parts.length === 0) return "CM";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getAvatarColor(name) {
+  const text = String(name || "");
+  let hash = 0;
+
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) % avatarColors.length;
+  }
+
+  return avatarColors[hash];
+}
+
+function normalizeRole(role) {
+  const value = String(role || "").toLowerCase();
+
+  if (value.includes("technician")) return "Verified Technician";
+  if (value.includes("customer")) return "Customer";
+  if (value.includes("admin")) return "Administrator";
+  if (!value) return "Community Member";
+
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function normalizeTags(tags) {
+  if (Array.isArray(tags)) {
+    return tags.map((tag) => String(tag).trim()).filter(Boolean);
+  }
+
+  if (typeof tags === "string") {
+    return tags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+  }
+
+  return [];
+}
+
+function formatRelativeTime(value) {
+  if (!value) return "Just now";
+
+  const date = value instanceof Date ? value : new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+
+  const diff = Date.now() - date.getTime();
+
+  if (diff < 60 * 1000) return "Just now";
+
+  const minutes = Math.floor(diff / (60 * 1000));
+
+  if (minutes < 60) {
+    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+
+  if (hours < 24) {
+    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  }
+
+  const days = Math.floor(hours / 24);
+
+  if (days < 7) {
+    return `${days} day${days === 1 ? "" : "s"} ago`;
+  }
+
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function normalizePost(rawPost) {
+  if (!rawPost || typeof rawPost !== "object") return null;
+
+  const author =
+    rawPost.author && typeof rawPost.author === "object"
+      ? rawPost.author
+      : rawPost.user && typeof rawPost.user === "object"
+        ? rawPost.user
+        : {};
+
+  const name =
+    rawPost.name ||
+    rawPost.authorName ||
+    author.name ||
+    rawPost.userName ||
+    "Community Member";
+
+  const role =
+    rawPost.role ||
+    rawPost.authorRole ||
+    author.role ||
+    rawPost.userRole ||
+    "customer";
+
+  const image =
+    rawPost.image ||
+    rawPost.authorImage ||
+    author.image ||
+    rawPost.userImage ||
+    rawPost.profileImage ||
+    "";
+
+  const createdAt =
+    rawPost.createdAt || rawPost.created_at || rawPost.date || null;
+
+  const likes = Array.isArray(rawPost.likes)
+    ? rawPost.likes.length
+    : Number(rawPost.likes) || 0;
+
+  const comments = Array.isArray(rawPost.comments)
+    ? rawPost.comments.length
+    : Number(rawPost.comments) || 0;
+
+  return {
+    id: String(
+      rawPost._id ||
+        rawPost.id ||
+        `${name}-${createdAt || Date.now()}`
+    ),
+    name,
+    role: normalizeRole(role),
+    category: rawPost.category || "General",
+    time: rawPost.time || formatRelativeTime(createdAt),
+    title: rawPost.title || "Untitled discussion",
+    description: rawPost.description || rawPost.content || "",
+    avatar: getInitials(name),
+    color: rawPost.color || getAvatarColor(name),
+    image,
+    likes,
+    comments,
+    tags: normalizeTags(rawPost.tags),
+    liked: Boolean(rawPost.liked),
+    featured: Boolean(rawPost.featured || rawPost.isFeatured),
+  };
+}
 
 const trendingTopics = [
   { name: "AC Cooling Problems", posts: "128 discussions" },
@@ -111,12 +205,61 @@ const trendingTopics = [
 ];
 
 export default function CommunityPage() {
-  const [posts, setPosts] = useState(initialPosts);
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const user = session?.user ?? null;
+
+  const [posts, setPosts] = useState([]);
   const [activeCategory, setActiveCategory] = useState("All Discussions");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("latest");
   const [newPost, setNewPost] = useState("");
   const [postTitle, setPostTitle] = useState("");
+  const [postTags, setPostTags] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPosts() {
+      setLoading(true);
+      setLoadError(false);
+
+      try {
+        const data = await apiRequest("/api/community/posts");
+
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.posts)
+            ? data.posts
+            : Array.isArray(data?.data)
+              ? data.data
+              : [];
+
+        if (!cancelled) {
+          setPosts(list.map(normalizePost).filter(Boolean));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(true);
+          toast.error(
+            error.message || "Unable to load community discussions."
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadPosts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
   const filteredPosts = useMemo(() => {
     let result = posts.filter((post) => {
@@ -155,33 +298,85 @@ export default function CommunityPage() {
     );
   };
 
-  const handlePost = (e) => {
+  const handlePost = async (e) => {
     e.preventDefault();
 
-    if (!postTitle.trim() || !newPost.trim()) return;
+    const title = postTitle.trim();
+    const description = newPost.trim();
 
-    const post = {
-      id: Date.now(),
-      name: "You",
-      role: "Community Member",
-      category: activeCategory === "All Discussions" ? "General" : activeCategory,
-      time: "Just now",
-      title: postTitle,
-      description: newPost,
-      avatar: "YO",
-      color: "bg-indigo-100 text-indigo-700",
-      likes: 0,
-      comments: 0,
-      tags: ["Community"],
-      liked: false,
-      featured: false,
-    };
+    if (!title || !description || submitting) return;
 
-    setPosts((previousPosts) => [post, ...previousPosts]);
-    setPostTitle("");
-    setNewPost("");
-    setActiveCategory("All Discussions");
-    setSortBy("latest");
+    if (isPending) return;
+
+    if (!user) {
+      router.push("/sign-in");
+      return;
+    }
+
+    const role = String(user.role || "customer").toLowerCase();
+
+    if (role !== "customer" && role !== "technician") {
+      toast.error("Only customers and technicians can create discussions.");
+      return;
+    }
+
+    const category =
+      activeCategory === "All Discussions" ? "General" : activeCategory;
+    const tags = normalizeTags(postTags).slice(0, 5);
+
+    setSubmitting(true);
+
+    try {
+      const data = await apiRequest("/api/community/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title,
+          description,
+          category,
+          tags,
+        }),
+      });
+
+      const createdPost = data?.post ?? data?.data ?? data;
+      const created = normalizePost({
+        name: user.name,
+        role,
+        image: user.image,
+        title,
+        description,
+        category,
+        tags,
+        createdAt: new Date().toISOString(),
+        ...(createdPost && typeof createdPost === "object"
+          ? createdPost
+          : {}),
+      });
+
+      if (created) {
+        setPosts((previousPosts) => [created, ...previousPosts]);
+      }
+
+      setPostTitle("");
+      setNewPost("");
+      setPostTags("");
+      setActiveCategory("All Discussions");
+      setSortBy("latest");
+      toast.success("Discussion published successfully.");
+    } catch (error) {
+      if (error.status === 401) {
+        router.push("/sign-in");
+        return;
+      }
+
+      toast.error(
+        error.message || "Unable to publish your discussion."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -349,18 +544,31 @@ export default function CommunityPage() {
                 maxLength={1000}
               />
 
+              <input
+                type="text"
+                value={postTags}
+                onChange={(e) => setPostTags(e.target.value)}
+                placeholder="Tags, comma separated (optional) — e.g. AC, Cooling"
+                className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-50"
+                maxLength={200}
+              />
+
               <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <span className="text-xs text-slate-400">
-                  Be kind and helpful to everyone 💙
+                  {isPending
+                    ? "Checking your session..."
+                    : user
+                      ? "Be kind and helpful to everyone 💙"
+                      : "Sign in to share your question or experience."}
                 </span>
 
                 <button
                   type="submit"
-                  disabled={!postTitle.trim() || !newPost.trim()}
+                  disabled={!postTitle.trim() || !newPost.trim() || submitting}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <FiSend />
-                  Publish Post
+                  {submitting ? "Publishing..." : "Publish Post"}
                 </button>
               </div>
             </form>
@@ -410,7 +618,19 @@ export default function CommunityPage() {
 
             {/* Post List */}
             <div className="space-y-5">
-              {filteredPosts.length > 0 ? (
+              {loading ? (
+                <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-500">
+                    <FiClock size={28} />
+                  </div>
+                  <h3 className="mt-4 text-lg font-bold text-slate-800">
+                    Loading Discussions
+                  </h3>
+                  <p className="mt-2 text-sm text-slate-500">
+                    Fetching the latest conversations from the community.
+                  </p>
+                </div>
+              ) : filteredPosts.length > 0 ? (
                 filteredPosts.map((post) => (
                   <article
                     key={post.id}
@@ -419,9 +639,19 @@ export default function CommunityPage() {
                     {/* Post Header */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${post.color}`}>
-                          {post.avatar}
-                        </div>
+                        {post.image ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={post.image}
+                            alt={post.name}
+                            referrerPolicy="no-referrer"
+                            className="h-12 w-12 shrink-0 rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${post.color}`}>
+                            {post.avatar}
+                          </div>
+                        )}
 
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
@@ -460,16 +690,18 @@ export default function CommunityPage() {
                         {post.description}
                       </p>
 
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {post.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded-md bg-slate-100 px-3 py-1 text-xs text-slate-500"
-                          >
-                            #{tag.replaceAll(" ", "")}
-                          </span>
-                        ))}
-                      </div>
+                      {post.tags.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {post.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-md bg-slate-100 px-3 py-1 text-xs text-slate-500"
+                            >
+                              #{tag.replaceAll(" ", "")}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     {/* Post Actions */}
@@ -522,6 +754,24 @@ export default function CommunityPage() {
                     </div>
                   </article>
                 ))
+              ) : loadError ? (
+                <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-50 text-rose-500">
+                    <FiClock size={28} />
+                  </div>
+                  <h3 className="mt-4 text-lg font-bold text-slate-800">
+                    Couldn&apos;t Load Discussions
+                  </h3>
+                  <p className="mt-2 text-sm text-slate-500">
+                    Something went wrong while fetching community posts.
+                  </p>
+                  <button
+                    onClick={() => setReloadKey((key) => key + 1)}
+                    className="mt-5 text-sm font-bold text-blue-600 hover:text-blue-800"
+                  >
+                    Try Again
+                  </button>
+                </div>
               ) : (
                 <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
                   <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-500">
@@ -531,17 +781,21 @@ export default function CommunityPage() {
                     No Discussions Found
                   </h3>
                   <p className="mt-2 text-sm text-slate-500">
-                    Try another search or select a different category.
+                    {posts.length === 0
+                      ? "Be the first to start a conversation with the community."
+                      : "Try another search or select a different category."}
                   </p>
-                  <button
-                    onClick={() => {
-                      setSearch("");
-                      setActiveCategory("All Discussions");
-                    }}
-                    className="mt-5 text-sm font-bold text-blue-600 hover:text-blue-800"
-                  >
-                    Clear Filters
-                  </button>
+                  {posts.length > 0 && (
+                    <button
+                      onClick={() => {
+                        setSearch("");
+                        setActiveCategory("All Discussions");
+                      }}
+                      className="mt-5 text-sm font-bold text-blue-600 hover:text-blue-800"
+                    >
+                      Clear Filters
+                    </button>
+                  )}
                 </div>
               )}
             </div>

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -113,6 +114,7 @@ export default function ProfileContent() {
     updateProfile,
     resetMockData,
   } = useTechnicianData();
+
   const router = useRouter();
 
   const [draft, setDraft] = useState(null);
@@ -123,7 +125,12 @@ export default function ProfileContent() {
 
   // The form derives from the provider until the technician makes an edit.
   // This keeps it in sync with localStorage hydration without an effect.
-  const values = draft ?? toForm(profile);
+  const { data: session } = authClient.useSession();
+
+  const values = draft ?? {
+    ...toForm(profile),
+    name: session?.user?.name || profile?.name || "",
+  };
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -147,6 +154,7 @@ export default function ProfileContent() {
     values.availability,
     values.bio,
   ];
+
   const completion = Math.round(
     (completionFields.filter((value) => String(value).trim()).length /
       completionFields.length) *
@@ -215,6 +223,7 @@ export default function ProfileContent() {
             message: "Profile updated successfully.",
           }
     );
+
     setSaving(false);
   };
 

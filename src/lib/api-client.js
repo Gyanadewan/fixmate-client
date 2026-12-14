@@ -1,33 +1,24 @@
-/**
- * Same-origin fetch helper for the FixMate Express API.
- *
- * Customer pages call routes such as `/api/bookings/*` without a host. The
- * Next.js rewrites (next.config.mjs) forward those requests to Express while
- * keeping the Better Auth cookie on the same origin. Express verifies that
- * cookie.
- */
-const baseURL = process.env.NEXT_PUBLIC_API_URL
+const baseURL = "/api/backend";
+
 export async function apiRequest(path, options = {}) {
   const { headers, ...rest } = options;
 
   let response;
- console.log(options)
+
   try {
-    response = await fetch(`${baseURL}${path}`, {
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+
+    response = await fetch(`${baseURL}${normalizedPath}`, {
       ...rest,
-
-      // Automatically send session cookies with the request
-      credentials: "include",
-
-      // Prevent browser caching
+      credentials: "same-origin",
       cache: "no-store",
-
       headers: {
         Accept: "application/json",
         ...headers,
       },
     });
   } catch (error) {
+    console.error("API Error:", error);
     throw new Error(
       "Could not reach the FixMate API. Please check your connection and try again."
     );
@@ -35,7 +26,6 @@ export async function apiRequest(path, options = {}) {
 
   let payload = null;
 
-  // Handle empty response and JSON response
   try {
     const contentType = response.headers.get("content-type");
 
@@ -49,7 +39,6 @@ export async function apiRequest(path, options = {}) {
     payload = null;
   }
 
-  // Handle API errors
   if (!response.ok) {
     const error = new Error(
       payload?.message ||

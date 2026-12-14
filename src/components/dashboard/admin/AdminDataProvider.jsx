@@ -12,7 +12,7 @@ import {
 
 const AdminDataContext = createContext(null);
 
-const API_URL = "/api/admin";
+const API_URL = "/api/backend/api/admin";
 
 async function readJson(response, fallbackMessage) {
   let payload = null;

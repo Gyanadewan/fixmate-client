@@ -13,7 +13,7 @@ import { useSession } from "@/lib/auth-client";
 
 const TechnicianDataContext = createContext(null);
 
-const API_URL = "/api/technician";
+const API_URL = "/api/backend/api/technician";
 
 const DEFAULT_PROFILE = {
   name: "",

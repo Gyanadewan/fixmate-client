@@ -129,7 +129,7 @@ const Footer = () => {
               <li className="flex items-start gap-4">
                 <FaMapMarkerAlt className="mt-1 shrink-0 text-indigo-400" />
                 <span className="text-sm leading-6">
-                  Bangladesh
+                  Dhaka,Bangladesh
                 </span>
               </li>
 
@@ -139,7 +139,7 @@ const Footer = () => {
                   href="tel:+8801000000000"
                   className="text-sm transition hover:text-indigo-400"
                 >
-                  +880 1000-000000
+                  +880 1882345696
                 </a>
               </li>
 

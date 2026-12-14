@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect } from "react";
@@ -20,6 +21,7 @@ import {
 import Logo from "@/components/shared/Logo";
 import { RoleBadge, UserAvatar } from "@/components/shared/UserMenu";
 import { useTechnicianData } from "./TechnicianDataProvider";
+import { authClient } from "@/lib/auth-client";
 
 const NAV_GROUPS = [
   {
@@ -95,6 +97,9 @@ export default function TechnicianSidebar({ user, open, onClose }) {
   const pathname = usePathname();
   const { profile, stats } = useTechnicianData();
 
+  const { data: session } = authClient.useSession();
+  const loggedInUser = session?.user;
+
   useEffect(() => {
     onClose?.();
     // Close the mobile drawer whenever the route changes.
@@ -134,7 +139,7 @@ export default function TechnicianSidebar({ user, open, onClose }) {
         }`}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-5">
-          <Logo href="/dashboard/technician" />
+          <Logo href="/" />
 
           <button
             type="button"
@@ -149,13 +154,16 @@ export default function TechnicianSidebar({ user, open, onClose }) {
         <div className="shrink-0 border-b border-slate-100 px-4 py-4">
           <div className="flex items-center gap-3 rounded-2xl bg-linear-to-br from-brand-50 to-slate-50 p-3 ring-1 ring-brand-100/70">
             <UserAvatar
-              user={{ name: profile.name, image: profile.image }}
+              user={{
+                name: loggedInUser?.name,
+                image: loggedInUser?.image,
+              }}
               size="sm"
               className="ring-white"
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-slate-900">
-                {profile.name || "Technician"}
+                {loggedInUser?.name || "Technician"}
               </p>
               <RoleBadge role={user?.role || "technician"} className="mt-1" />
             </div>

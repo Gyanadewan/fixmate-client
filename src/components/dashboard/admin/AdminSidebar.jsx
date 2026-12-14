@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect } from "react";
@@ -99,7 +100,7 @@ export default function AdminSidebar({ user, open, onClose }) {
         }`}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-5">
-          <Logo href="/dashboard/admin" />
+          <Logo href="/" />
 
           <button
             type="button"
