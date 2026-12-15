@@ -315,8 +315,8 @@ export default function CommunityPage() {
 
     const role = String(user.role || "customer").toLowerCase();
 
-    if (role !== "customer" && role !== "technician") {
-      toast.error("Only customers and technicians can create discussions.");
+    if (role !== "customer" && role !== "technician" && role !== "admin") {
+      toast.error("You are not allowed to create discussions.");
       return;
     }
 
