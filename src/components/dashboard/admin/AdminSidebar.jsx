@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import {
   FaArrowUpRightFromSquare,
   FaCalendarCheck,
+  FaEnvelope,
   FaScrewdriverWrench,
   FaShieldHalved,
   FaSquarePollVertical,
@@ -50,6 +51,11 @@ const NAV_GROUPS = [
         href: "/dashboard/admin/payments",
         label: "Payments",
         icon: FaWallet,
+      },
+      {
+        href: "/dashboard/admin/messages",
+        label: "Contact messages",
+        icon: FaEnvelope,
       },
     ],
   },

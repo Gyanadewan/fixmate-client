@@ -1,957 +1,363 @@
-
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { toast } from "react-toastify";
 import {
-  FiSearch,
-  FiPlus,
-  FiHeart,
-  FiMessageCircle,
-  FiShare2,
-  FiUsers,
-  FiTool,
-  FiTrendingUp,
-  FiClock,
-  FiArrowRight,
   FiCheckCircle,
-  FiStar,
-  FiFilter,
+  FiLoader,
+  FiMail,
+  FiMapPin,
+  FiPhone,
   FiSend,
-  FiShield,
-  FiZap,
 } from "react-icons/fi";
-import { useSession } from "@/lib/auth-client";
 import { apiRequest } from "@/lib/api-client";
 
-const categories = [
-  "All Discussions",
-  "AC Repair",
-  "Smartphone",
-  "Laptop & PC",
-  "Refrigerator",
-  "Electrical",
-  "General",
-];
+const contactLimits = {
+  name: { min: 2, max: 80 },
+  email: { max: 120 },
+  subject: { min: 3, max: 120 },
+  message: { min: 10, max: 2000 },
+};
 
-const avatarColors = [
-  "bg-blue-100 text-blue-700",
-  "bg-purple-100 text-purple-700",
-  "bg-pink-100 text-pink-700",
-  "bg-emerald-100 text-emerald-700",
-  "bg-indigo-100 text-indigo-700",
-];
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function getInitials(name) {
-  const parts = String(name || "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+const emptyContactForm = {
+  name: "",
+  email: "",
+  subject: "",
+  message: "",
+};
 
-  if (parts.length === 0) return "CM";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+function validateContactForm(values) {
+  const errors = {};
+  const name = values.name.trim();
+  const email = values.email.trim();
+  const subject = values.subject.trim();
+  const message = values.message.trim();
 
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  if (name.length < contactLimits.name.min || name.length > contactLimits.name.max) {
+    errors.name = `Name must be between ${contactLimits.name.min} and ${contactLimits.name.max} characters.`;
+  }
+
+  if (!emailPattern.test(email) || email.length > contactLimits.email.max) {
+    errors.email = "Please enter a valid email address.";
+  }
+
+  if (
+    subject.length < contactLimits.subject.min ||
+    subject.length > contactLimits.subject.max
+  ) {
+    errors.subject = `Subject must be between ${contactLimits.subject.min} and ${contactLimits.subject.max} characters.`;
+  }
+
+  if (
+    message.length < contactLimits.message.min ||
+    message.length > contactLimits.message.max
+  ) {
+    errors.message = `Message must be between ${contactLimits.message.min} and ${contactLimits.message.max} characters.`;
+  }
+
+  return errors;
 }
 
-function getAvatarColor(name) {
-  const text = String(name || "");
-  let hash = 0;
+export default function ContactPage() {
+  const [contactForm, setContactForm] = useState(emptyContactForm);
+  const [contactErrors, setContactErrors] = useState({});
+  const [contactSubmitting, setContactSubmitting] = useState(false);
+  const [contactSuccess, setContactSuccess] = useState("");
 
-  for (let index = 0; index < text.length; index += 1) {
-    hash = (hash * 31 + text.charCodeAt(index)) % avatarColors.length;
-  }
+  const handleContactChange = (event) => {
+    const { name, value } = event.target;
 
-  return avatarColors[hash];
-}
+    setContactForm((previous) => ({ ...previous, [name]: value }));
+    setContactErrors((previous) => {
+      if (!previous[name]) return previous;
 
-function normalizeRole(role) {
-  const value = String(role || "").toLowerCase();
-
-  if (value.includes("technician")) return "Verified Technician";
-  if (value.includes("customer")) return "Customer";
-  if (value.includes("admin")) return "Administrator";
-  if (!value) return "Community Member";
-
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-function normalizeTags(tags) {
-  if (Array.isArray(tags)) {
-    return tags.map((tag) => String(tag).trim()).filter(Boolean);
-  }
-
-  if (typeof tags === "string") {
-    return tags
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean);
-  }
-
-  return [];
-}
-
-function formatRelativeTime(value) {
-  if (!value) return "Just now";
-
-  const date = value instanceof Date ? value : new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return String(value);
-  }
-
-  const diff = Date.now() - date.getTime();
-
-  if (diff < 60 * 1000) return "Just now";
-
-  const minutes = Math.floor(diff / (60 * 1000));
-
-  if (minutes < 60) {
-    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-
-  if (hours < 24) {
-    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  }
-
-  const days = Math.floor(hours / 24);
-
-  if (days < 7) {
-    return `${days} day${days === 1 ? "" : "s"} ago`;
-  }
-
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-function normalizePost(rawPost) {
-  if (!rawPost || typeof rawPost !== "object") return null;
-
-  const author =
-    rawPost.author && typeof rawPost.author === "object"
-      ? rawPost.author
-      : rawPost.user && typeof rawPost.user === "object"
-        ? rawPost.user
-        : {};
-
-  const name =
-    rawPost.name ||
-    rawPost.authorName ||
-    author.name ||
-    rawPost.userName ||
-    "Community Member";
-
-  const role =
-    rawPost.role ||
-    rawPost.authorRole ||
-    author.role ||
-    rawPost.userRole ||
-    "customer";
-
-  const image =
-    rawPost.image ||
-    rawPost.authorImage ||
-    author.image ||
-    rawPost.userImage ||
-    rawPost.profileImage ||
-    "";
-
-  const createdAt =
-    rawPost.createdAt || rawPost.created_at || rawPost.date || null;
-
-  const likes = Array.isArray(rawPost.likes)
-    ? rawPost.likes.length
-    : Number(rawPost.likes) || 0;
-
-  const comments = Array.isArray(rawPost.comments)
-    ? rawPost.comments.length
-    : Number(rawPost.comments) || 0;
-
-  return {
-    id: String(
-      rawPost._id ||
-        rawPost.id ||
-        `${name}-${createdAt || Date.now()}`
-    ),
-    name,
-    role: normalizeRole(role),
-    category: rawPost.category || "General",
-    time: rawPost.time || formatRelativeTime(createdAt),
-    title: rawPost.title || "Untitled discussion",
-    description: rawPost.description || rawPost.content || "",
-    avatar: getInitials(name),
-    color: rawPost.color || getAvatarColor(name),
-    image,
-    likes,
-    comments,
-    tags: normalizeTags(rawPost.tags),
-    liked: Boolean(rawPost.liked),
-    featured: Boolean(rawPost.featured || rawPost.isFeatured),
-  };
-}
-
-const trendingTopics = [
-  { name: "AC Cooling Problems", posts: "128 discussions" },
-  { name: "Laptop Maintenance", posts: "96 discussions" },
-  { name: "Smartphone Battery", posts: "84 discussions" },
-  { name: "Home Electrical Safety", posts: "62 discussions" },
-];
-
-export default function CommunityPage() {
-  const router = useRouter();
-  const { data: session, isPending } = useSession();
-  const user = session?.user ?? null;
-
-  const [posts, setPosts] = useState([]);
-  const [activeCategory, setActiveCategory] = useState("All Discussions");
-  const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState("latest");
-  const [newPost, setNewPost] = useState("");
-  const [postTitle, setPostTitle] = useState("");
-  const [postTags, setPostTags] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-  const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadPosts() {
-      setLoading(true);
-      setLoadError(false);
-
-      try {
-        const data = await apiRequest("/api/community/posts");
-
-        const list = Array.isArray(data)
-          ? data
-          : Array.isArray(data?.posts)
-            ? data.posts
-            : Array.isArray(data?.data)
-              ? data.data
-              : [];
-
-        if (!cancelled) {
-          setPosts(list.map(normalizePost).filter(Boolean));
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setLoadError(true);
-          toast.error(
-            error.message || "Unable to load community discussions."
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadPosts();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
-
-  const filteredPosts = useMemo(() => {
-    let result = posts.filter((post) => {
-      const matchesCategory =
-        activeCategory === "All Discussions" ||
-        post.category === activeCategory;
-
-      const searchText = search.toLowerCase();
-
-      const matchesSearch =
-        post.title.toLowerCase().includes(searchText) ||
-        post.description.toLowerCase().includes(searchText) ||
-        post.name.toLowerCase().includes(searchText);
-
-      return matchesCategory && matchesSearch;
+      const next = { ...previous };
+      delete next[name];
+      return next;
     });
-
-    if (sortBy === "popular") {
-      result = [...result].sort((a, b) => b.likes - a.likes);
-    }
-
-    return result;
-  }, [posts, activeCategory, search, sortBy]);
-
-  const handleLike = (id) => {
-    setPosts((previousPosts) =>
-      previousPosts.map((post) =>
-        post.id === id
-          ? {
-              ...post,
-              liked: !post.liked,
-              likes: post.likes + (post.liked ? -1 : 1),
-            }
-          : post
-      )
-    );
+    setContactSuccess("");
   };
 
-  const handlePost = async (e) => {
-    e.preventDefault();
+  const handleContactSubmit = async (event) => {
+    event.preventDefault();
 
-    const title = postTitle.trim();
-    const description = newPost.trim();
+    if (contactSubmitting) return;
 
-    if (!title || !description || submitting) return;
+    const values = {
+      name: contactForm.name.trim(),
+      email: contactForm.email.trim(),
+      subject: contactForm.subject.trim(),
+      message: contactForm.message.trim(),
+    };
 
-    if (isPending) return;
+    const errors = validateContactForm(contactForm);
+    setContactErrors(errors);
 
-    if (!user) {
-      router.push("/sign-in");
+    const firstError = Object.values(errors)[0];
+
+    if (firstError) {
+      toast.error(firstError);
       return;
     }
 
-    const role = String(user.role || "customer").toLowerCase();
-
-    if (role !== "customer" && role !== "technician" && role !== "admin") {
-      toast.error("You are not allowed to create discussions.");
-      return;
-    }
-
-    const category =
-      activeCategory === "All Discussions" ? "General" : activeCategory;
-    const tags = normalizeTags(postTags).slice(0, 5);
-
-    setSubmitting(true);
+    setContactSubmitting(true);
+    setContactSuccess("");
 
     try {
-      const data = await apiRequest("/api/community/posts", {
+      const data = await apiRequest("/api/contact", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          title,
-          description,
-          category,
-          tags,
-        }),
+        body: JSON.stringify(values),
       });
 
-      const createdPost = data?.post ?? data?.data ?? data;
-      const created = normalizePost({
-        name: user.name,
-        role,
-        image: user.image,
-        title,
-        description,
-        category,
-        tags,
-        createdAt: new Date().toISOString(),
-        ...(createdPost && typeof createdPost === "object"
-          ? createdPost
-          : {}),
-      });
-
-      if (created) {
-        setPosts((previousPosts) => [created, ...previousPosts]);
-      }
-
-      setPostTitle("");
-      setNewPost("");
-      setPostTags("");
-      setActiveCategory("All Discussions");
-      setSortBy("latest");
-      toast.success("Discussion published successfully.");
+      setContactForm((previous) => ({
+        ...previous,
+        subject: "",
+        message: "",
+      }));
+      setContactSuccess(
+        data?.message ||
+          "Thanks for reaching out! Our team will get back to you soon."
+      );
+      toast.success("Message sent successfully.");
     } catch (error) {
-      if (error.status === 401) {
-        router.push("/sign-in");
-        return;
+      if (error.payload?.errors) {
+        setContactErrors(error.payload.errors);
       }
 
       toast.error(
-        error.message || "Unable to publish your discussion."
+        error.message || "Unable to send your message. Please try again."
       );
     } finally {
-      setSubmitting(false);
+      setContactSubmitting(false);
     }
   };
 
   return (
     <main className="min-h-screen bg-slate-50">
+      {/* Contact Us */}
+      <section id="contact" className="px-4 py-12 sm:py-16">
+        <div className="mx-auto max-w-7xl">
+          <div className="grid gap-10 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10 lg:grid-cols-5">
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700 px-4 py-16 sm:py-20">
-
-        <div className="absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-        <div className="absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-indigo-300/20 blur-3xl" />
-
-        <div className="relative mx-auto max-w-7xl">
-
-          <div className="grid items-center gap-10 lg:grid-cols-2">
-
-            <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium text-blue-50">
-                <FiUsers />
-                FixMate Community
+            {/* Contact Details */}
+            <div className="lg:col-span-2">
+              <span className="text-sm font-bold uppercase tracking-wider text-blue-600">
+                Contact Us
               </span>
 
-              <h1 className="mt-6 text-4xl font-extrabold leading-tight text-white sm:text-5xl lg:text-6xl">
-                Connect. Share.
-                <span className="block text-blue-200">
-                  Fix Together.
-                </span>
-              </h1>
+              <h2 className="mt-2 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                We&apos;d love to hear from you
+              </h2>
 
-              <p className="mt-5 max-w-xl text-sm leading-7 text-blue-100 sm:text-base">
-                Join a helpful community of customers and expert technicians.
-                Ask questions, share knowledge, discover solutions and make
-                everyday repairs easier.
+              <p className="mt-3 text-sm leading-7 text-slate-500">
+                Have a question about a repair, found an issue, or want to
+                share feedback? Send us a message and our team will get back
+                to you by email.
               </p>
 
-              <div className="mt-8 flex flex-wrap gap-3">
-                <a
-                  href="#discussions"
-                  className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 font-bold text-blue-700 transition hover:-translate-y-1 hover:bg-blue-50"
-                >
-                  Explore Discussions
-                  <FiArrowRight />
-                </a>
-
-                <Link
-                  href="/sign-up"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3 font-bold text-white transition hover:bg-white/20"
-                >
-                  Join Community
-                  <FiUsers />
-                </Link>
-              </div>
-
-              <div className="mt-9 flex flex-wrap gap-8">
-                <div>
-                  <h3 className="text-2xl font-extrabold text-white">2.5K+</h3>
-                  <p className="mt-1 text-xs text-blue-200">Community Members</p>
-                </div>
-                <div>
-                  <h3 className="text-2xl font-extrabold text-white">850+</h3>
-                  <p className="mt-1 text-xs text-blue-200">Discussions</p>
-                </div>
-                <div>
-                  <h3 className="text-2xl font-extrabold text-white">150+</h3>
-                  <p className="mt-1 text-xs text-blue-200">Expert Technicians</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Hero Illustration */}
-            <div className="relative hidden lg:flex justify-center">
-              <div className="relative flex h-80 w-80 items-center justify-center rounded-full border border-white/20 bg-white/10 backdrop-blur-sm">
-                <div className="absolute inset-6 rounded-full border border-dashed border-white/30 animate-spin [animation-duration:30s]" />
-                <div className="flex h-52 w-52 flex-col items-center justify-center rounded-[2.5rem] bg-white text-center shadow-2xl">
-                  <span className="text-7xl">🛠️</span>
-                  <h3 className="mt-3 text-xl font-extrabold text-blue-700">
-                    FixMate
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Better Together
-                  </p>
-                </div>
-
-                <div className="absolute -right-5 top-10 rounded-2xl bg-white p-4 shadow-xl">
-                  <FiMessageCircle size={26} className="text-blue-600" />
-                </div>
-                <div className="absolute -bottom-3 left-2 rounded-2xl bg-white p-4 shadow-xl">
-                  <FiHeart size={25} className="text-rose-500" />
-                </div>
-                <div className="absolute -left-7 top-24 rounded-2xl bg-white p-4 shadow-xl">
-                  <FiUsers size={25} className="text-indigo-600" />
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-      {/* Main Community Content */}
-      <section id="discussions" className="mx-auto max-w-7xl px-4 py-12">
-
-        {/* Section Heading */}
-        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <span className="text-sm font-bold uppercase tracking-wider text-blue-600">
-              Community Hub
-            </span>
-            <h2 className="mt-2 text-2xl font-extrabold text-slate-900 sm:text-3xl">
-              Explore Discussions
-            </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              Discover helpful conversations from our community.
-            </p>
-          </div>
-
-          <a
-            href="#create-post"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white shadow-lg shadow-blue-200 transition hover:bg-blue-700"
-          >
-            <FiPlus size={19} />
-            Create Discussion
-          </a>
-        </div>
-
-        <div className="grid items-start gap-8 lg:grid-cols-12">
-
-          {/* Discussion Feed */}
-          <div className="min-w-0 space-y-6 lg:col-span-8">
-
-            {/* Create Post */}
-            <form
-              id="create-post"
-              onSubmit={handlePost}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-100 text-xl">
-                  👤
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-800">
-                    Start a Discussion
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Share your question or experience
-                  </p>
-                </div>
-              </div>
-
-              <input
-                type="text"
-                value={postTitle}
-                onChange={(e) => setPostTitle(e.target.value)}
-                placeholder="Give your discussion a title..."
-                className="mt-5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-50"
-                maxLength={100}
-              />
-
-              <textarea
-                value={newPost}
-                onChange={(e) => setNewPost(e.target.value)}
-                placeholder="What's on your mind? Ask a question, share a repair tip..."
-                rows={3}
-                className="mt-3 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-50"
-                maxLength={1000}
-              />
-
-              <input
-                type="text"
-                value={postTags}
-                onChange={(e) => setPostTags(e.target.value)}
-                placeholder="Tags, comma separated (optional) — e.g. AC, Cooling"
-                className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-50"
-                maxLength={200}
-              />
-
-              <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <span className="text-xs text-slate-400">
-                  {isPending
-                    ? "Checking your session..."
-                    : user
-                      ? "Be kind and helpful to everyone 💙"
-                      : "Sign in to share your question or experience."}
-                </span>
-
-                <button
-                  type="submit"
-                  disabled={!postTitle.trim() || !newPost.trim() || submitting}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <FiSend />
-                  {submitting ? "Publishing..." : "Publish Post"}
-                </button>
-              </div>
-            </form>
-
-            {/* Search and Sort */}
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <div className="relative flex-1">
-                <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search discussions..."
-                  className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-50"
-                />
-              </div>
-
-              <div className="relative">
-                <FiFilter className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-8 text-sm font-medium text-slate-600 outline-none focus:border-blue-500 sm:w-44"
-                >
-                  <option value="latest">Latest Posts</option>
-                  <option value="popular">Most Popular</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Categories */}
-            <div className="flex gap-2 overflow-x-auto pb-2">
-              {categories.map((category) => (
-                <button
-                  key={category}
-                  onClick={() => setActiveCategory(category)}
-                  className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                    activeCategory === category
-                      ? "bg-blue-600 text-white shadow-md shadow-blue-200"
-                      : "border border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-600"
-                  }`}
-                >
-                  {category}
-                </button>
-              ))}
-            </div>
-
-            {/* Post List */}
-            <div className="space-y-5">
-              {loading ? (
-                <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-500">
-                    <FiClock size={28} />
-                  </div>
-                  <h3 className="mt-4 text-lg font-bold text-slate-800">
-                    Loading Discussions
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-500">
-                    Fetching the latest conversations from the community.
-                  </p>
-                </div>
-              ) : filteredPosts.length > 0 ? (
-                filteredPosts.map((post) => (
-                  <article
-                    key={post.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md sm:p-6"
+              <ul className="mt-6 space-y-4">
+                <li className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <FiMail size={19} />
+                  </span>
+                  <a
+                    href="mailto:support@fixmate.com"
+                    className="break-all text-sm font-semibold text-slate-600 transition hover:text-blue-600"
                   >
-                    {/* Post Header */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        {post.image ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={post.image}
-                            alt={post.name}
-                            referrerPolicy="no-referrer"
-                            className="h-12 w-12 shrink-0 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${post.color}`}>
-                            {post.avatar}
-                          </div>
-                        )}
+                    support@fixmate.com
+                  </a>
+                </li>
 
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-bold text-slate-800">
-                              {post.name}
-                            </h3>
-                            {post.role === "Verified Technician" && (
-                              <FiCheckCircle className="text-blue-500" title="Verified Technician" />
-                            )}
-                          </div>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {post.role} · {post.time}
-                          </p>
-                        </div>
-                      </div>
-
-                      {post.featured && (
-                        <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-600">
-                          <FiStar size={13} />
-                          Featured
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Post Content */}
-                    <div className="mt-5">
-                      <span className="inline-flex rounded-md bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
-                        {post.category}
-                      </span>
-
-                      <h2 className="mt-3 text-lg font-bold leading-snug text-slate-800 transition hover:text-blue-600">
-                        {post.title}
-                      </h2>
-
-                      <p className="mt-3 text-sm leading-7 text-slate-500">
-                        {post.description}
-                      </p>
-
-                      {post.tags.length > 0 && (
-                        <div className="mt-4 flex flex-wrap gap-2">
-                          {post.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-md bg-slate-100 px-3 py-1 text-xs text-slate-500"
-                            >
-                              #{tag.replaceAll(" ", "")}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Post Actions */}
-                    <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                      <div className="flex items-center gap-5">
-                        <button
-                          onClick={() => handleLike(post.id)}
-                          className={`inline-flex items-center gap-2 text-sm font-semibold transition ${
-                            post.liked
-                              ? "text-rose-500"
-                              : "text-slate-500 hover:text-rose-500"
-                          }`}
-                        >
-                          <FiHeart
-                            size={18}
-                            className={post.liked ? "fill-current" : ""}
-                          />
-                          {post.likes}
-                        </button>
-
-                        <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500">
-                          <FiMessageCircle size={18} />
-                          {post.comments}
-                        </span>
-
-                        <button
-                          onClick={() => {
-                            if (navigator.share) {
-                              navigator.share({
-                                title: post.title,
-                                text: post.description,
-                                url: window.location.href,
-                              });
-                            } else {
-                              navigator.clipboard?.writeText(
-                                `${post.title} - ${window.location.href}`
-                              );
-                            }
-                          }}
-                          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-600"
-                        >
-                          <FiShare2 size={17} />
-                          <span className="hidden sm:inline">Share</span>
-                        </button>
-                      </div>
-
-                      <span className="text-xs font-medium text-slate-400">
-                        Community Post
-                      </span>
-                    </div>
-                  </article>
-                ))
-              ) : loadError ? (
-                <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-50 text-rose-500">
-                    <FiClock size={28} />
-                  </div>
-                  <h3 className="mt-4 text-lg font-bold text-slate-800">
-                    Couldn&apos;t Load Discussions
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-500">
-                    Something went wrong while fetching community posts.
-                  </p>
-                  <button
-                    onClick={() => setReloadKey((key) => key + 1)}
-                    className="mt-5 text-sm font-bold text-blue-600 hover:text-blue-800"
+                <li className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <FiPhone size={19} />
+                  </span>
+                  <a
+                    href="tel:+8801882345696"
+                    className="text-sm font-semibold text-slate-600 transition hover:text-blue-600"
                   >
-                    Try Again
-                  </button>
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center">
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-500">
-                    <FiSearch size={28} />
-                  </div>
-                  <h3 className="mt-4 text-lg font-bold text-slate-800">
-                    No Discussions Found
-                  </h3>
-                  <p className="mt-2 text-sm text-slate-500">
-                    {posts.length === 0
-                      ? "Be the first to start a conversation with the community."
-                      : "Try another search or select a different category."}
-                  </p>
-                  {posts.length > 0 && (
-                    <button
-                      onClick={() => {
-                        setSearch("");
-                        setActiveCategory("All Discussions");
-                      }}
-                      className="mt-5 text-sm font-bold text-blue-600 hover:text-blue-800"
-                    >
-                      Clear Filters
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-          </div>
-
-          {/* Right Sidebar */}
-          <aside className="space-y-6 lg:col-span-4">
-
-            {/* Community Card */}
-            <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-              <div className="bg-gradient-to-br from-blue-600 to-indigo-700 p-6 text-white">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/15">
-                  <FiUsers size={25} />
-                </div>
-                <h3 className="mt-4 text-xl font-extrabold">
-                  Welcome to FixMate!
-                </h3>
-                <p className="mt-2 text-sm leading-6 text-blue-100">
-                  A friendly space to learn, share and solve repair problems together.
-                </p>
-              </div>
-
-              <div className="p-5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-500">Community Members</span>
-                  <span className="font-extrabold text-slate-800">2,500+</span>
-                </div>
-                <div className="mt-4 flex items-center justify-between text-sm">
-                  <span className="text-slate-500">Expert Technicians</span>
-                  <span className="font-extrabold text-slate-800">150+</span>
-                </div>
-
-                <Link
-                  href="/sign-up"
-                  className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-blue-700"
-                >
-                  Join Our Community
-                  <FiArrowRight />
-                </Link>
-              </div>
-            </div>
-
-            {/* Trending Topics */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center gap-2">
-                <FiTrendingUp className="text-blue-600" size={20} />
-                <h3 className="font-bold text-slate-800">
-                  Trending Topics
-                </h3>
-              </div>
-
-              <div className="mt-5 space-y-4">
-                {trendingTopics.map((topic, index) => (
-                  <div
-                    key={topic.name}
-                    className="flex items-center gap-3"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-sm font-extrabold text-blue-600">
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-700">
-                        {topic.name}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-400">
-                        {topic.posts}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Technician Tips */}
-            <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
-                <FiTool size={22} />
-              </div>
-
-              <h3 className="mt-4 font-bold text-slate-800">
-                Are You a Technician?
-              </h3>
-
-              <p className="mt-2 text-sm leading-6 text-slate-500">
-                Share your professional knowledge and help people solve their everyday repair problems.
-              </p>
-
-              <Link
-                href="/sign-up"
-                className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-emerald-700 hover:text-emerald-800"
-              >
-                Become a Contributor
-                <FiArrowRight />
-              </Link>
-            </div>
-
-            {/* Community Guidelines */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center gap-2">
-                <FiShield className="text-blue-600" size={20} />
-                <h3 className="font-bold text-slate-800">
-                  Community Guidelines
-                </h3>
-              </div>
-
-              <ul className="mt-4 space-y-3 text-sm text-slate-500">
-                <li className="flex gap-2">
-                  <FiCheckCircle className="mt-0.5 shrink-0 text-emerald-500" />
-                  Be respectful to everyone.
+                    +880 1882345696
+                  </a>
                 </li>
-                <li className="flex gap-2">
-                  <FiCheckCircle className="mt-0.5 shrink-0 text-emerald-500" />
-                  Share helpful and accurate information.
-                </li>
-                <li className="flex gap-2">
-                  <FiCheckCircle className="mt-0.5 shrink-0 text-emerald-500" />
-                  Avoid spam and misleading content.
-                </li>
-                <li className="flex gap-2">
-                  <FiCheckCircle className="mt-0.5 shrink-0 text-emerald-500" />
-                  Keep conversations friendly.
+
+                <li className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <FiMapPin size={19} />
+                  </span>
+                  <span className="text-sm font-semibold text-slate-600">
+                    Dhaka, Bangladesh
+                  </span>
                 </li>
               </ul>
             </div>
 
-          </aside>
-        </div>
-      </section>
+            {/* Contact Form */}
+            <form
+              onSubmit={handleContactSubmit}
+              noValidate
+              className="lg:col-span-3"
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="contact-name"
+                    className="mb-2 block text-sm font-semibold text-slate-700"
+                  >
+                    Full Name
+                  </label>
+                  <input
+                    id="contact-name"
+                    name="name"
+                    type="text"
+                    value={contactForm.name}
+                    onChange={handleContactChange}
+                    placeholder="Your name"
+                    autoComplete="name"
+                    maxLength={contactLimits.name.max}
+                    disabled={contactSubmitting}
+                    aria-invalid={Boolean(contactErrors.name)}
+                    className={`w-full rounded-xl border bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${
+                      contactErrors.name
+                        ? "border-rose-300 focus:border-rose-400 focus:ring-rose-50"
+                        : "border-slate-200 focus:border-blue-500 focus:ring-blue-50"
+                    }`}
+                  />
+                  {contactErrors.name && (
+                    <p className="mt-1 text-xs font-medium text-rose-500">
+                      {contactErrors.name}
+                    </p>
+                  )}
+                </div>
 
-      {/* Bottom CTA */}
-      <section className="px-4 pb-16">
-        <div className="mx-auto max-w-7xl overflow-hidden rounded-3xl bg-gradient-to-r from-blue-700 to-indigo-700 px-6 py-12 text-center sm:px-12">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-white">
-            <FiZap size={28} />
+                <div>
+                  <label
+                    htmlFor="contact-email"
+                    className="mb-2 block text-sm font-semibold text-slate-700"
+                  >
+                    Email Address
+                  </label>
+                  <input
+                    id="contact-email"
+                    name="email"
+                    type="email"
+                    value={contactForm.email}
+                    onChange={handleContactChange}
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                    maxLength={contactLimits.email.max}
+                    disabled={contactSubmitting}
+                    aria-invalid={Boolean(contactErrors.email)}
+                    className={`w-full rounded-xl border bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${
+                      contactErrors.email
+                        ? "border-rose-300 focus:border-rose-400 focus:ring-rose-50"
+                        : "border-slate-200 focus:border-blue-500 focus:ring-blue-50"
+                    }`}
+                  />
+                  {contactErrors.email && (
+                    <p className="mt-1 text-xs font-medium text-rose-500">
+                      {contactErrors.email}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <label
+                  htmlFor="contact-subject"
+                  className="mb-2 block text-sm font-semibold text-slate-700"
+                >
+                  Subject
+                </label>
+                <input
+                  id="contact-subject"
+                  name="subject"
+                  type="text"
+                  value={contactForm.subject}
+                  onChange={handleContactChange}
+                  placeholder="How can we help?"
+                  maxLength={contactLimits.subject.max}
+                  disabled={contactSubmitting}
+                  aria-invalid={Boolean(contactErrors.subject)}
+                  className={`w-full rounded-xl border bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${
+                    contactErrors.subject
+                      ? "border-rose-300 focus:border-rose-400 focus:ring-rose-50"
+                      : "border-slate-200 focus:border-blue-500 focus:ring-blue-50"
+                  }`}
+                />
+                {contactErrors.subject && (
+                  <p className="mt-1 text-xs font-medium text-rose-500">
+                    {contactErrors.subject}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4">
+                <label
+                  htmlFor="contact-message"
+                  className="mb-2 block text-sm font-semibold text-slate-700"
+                >
+                  Message
+                </label>
+                <textarea
+                  id="contact-message"
+                  name="message"
+                  value={contactForm.message}
+                  onChange={handleContactChange}
+                  placeholder="Write your message here..."
+                  rows={5}
+                  maxLength={contactLimits.message.max}
+                  disabled={contactSubmitting}
+                  aria-invalid={Boolean(contactErrors.message)}
+                  className={`w-full resize-none rounded-xl border bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${
+                    contactErrors.message
+                      ? "border-rose-300 focus:border-rose-400 focus:ring-rose-50"
+                      : "border-slate-200 focus:border-blue-500 focus:ring-blue-50"
+                  }`}
+                />
+                {contactErrors.message && (
+                  <p className="mt-1 text-xs font-medium text-rose-500">
+                    {contactErrors.message}
+                  </p>
+                )}
+              </div>
+
+              {contactSuccess && (
+                <div
+                  role="status"
+                  className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+                >
+                  <FiCheckCircle className="mt-0.5 shrink-0" />
+                  {contactSuccess}
+                </div>
+              )}
+
+              <div className="mt-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <span className="text-xs text-slate-400">
+                  We usually reply within one business day.
+                </span>
+
+                <button
+                  type="submit"
+                  disabled={contactSubmitting}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-blue-200 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {contactSubmitting ? (
+                    <FiLoader className="animate-spin" size={18} />
+                  ) : (
+                    <FiSend size={18} />
+                  )}
+                  {contactSubmitting ? "Sending..." : "Send Message"}
+                </button>
+              </div>
+            </form>
           </div>
-
-          <h2 className="mt-5 text-2xl font-extrabold text-white sm:text-3xl">
-            Every Repair Starts With a Solution
-          </h2>
-
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-blue-100">
-            Be part of a community where knowledge is shared,
-            problems are solved and everyone helps each other.
-          </p>
-
-          <Link
-            href="/sign-up"
-            className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-7 py-3.5 font-bold text-blue-700 transition hover:-translate-y-1 hover:bg-blue-50"
-          >
-            Join FixMate Today
-            <FiArrowRight />
-          </Link>
         </div>
       </section>
-
     </main>
   );
 }
