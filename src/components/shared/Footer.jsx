@@ -2,26 +2,23 @@
 "use client";
 
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
   FaFacebookF,
   FaInstagram,
   FaTwitter,
   FaLinkedinIn,
-  FaArrowRight,
   FaMapMarkerAlt,
   FaPhoneAlt,
   FaEnvelope,
   FaTools,
 } from "react-icons/fa";
-import { FaWrench } from "react-icons/fa6";
 import Logo from "./Logo";
 
 const Footer = () => {
   const quickLinks = [
     { name: "Home", href: "/" },
     { name: "Services", href: "/services" },
-    { name: "About Us", href: "/about" },
+    { name: "Community", href: "/community" },
     { name: "Contact", href: "/contact" },
   ];
 

@@ -1,5 +1,4 @@
-﻿
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -104,21 +103,17 @@ function normalizeComment(rawComment) {
         : {};
 
   const name =
-    rawComment.name ||
-    rawComment.userName ||
-    author.name ||
-    "Community Member";
+    rawComment.name || rawComment.userName || author.name || "Community Member";
 
-  const role = rawComment.role || rawComment.userRole || author.role || "customer";
+  const role =
+    rawComment.role || rawComment.userRole || author.role || "customer";
 
   const createdAt =
     rawComment.createdAt || rawComment.created_at || rawComment.date || null;
 
   return {
     id: String(
-      rawComment._id ||
-        rawComment.id ||
-        `${name}-${createdAt || Date.now()}`
+      rawComment._id || rawComment.id || `${name}-${createdAt || Date.now()}`,
     ),
     name,
     role: normalizeRole(role),
@@ -221,10 +216,9 @@ function normalizePost(rawPost) {
 
   return {
     id: String(
-      rawPost._id ||
-        rawPost.id ||
-        `${name}-${createdAt || Date.now()}`
+      rawPost._id || rawPost.id || `${name}-${createdAt || Date.now()}`,
     ),
+    userId: rawPost.userId,
     name,
     role: normalizeRole(role),
     category: rawPost.category || "General",
@@ -295,9 +289,7 @@ export default function CommunityPage() {
       } catch (error) {
         if (!cancelled) {
           setLoadError(true);
-          toast.error(
-            error.message || "Unable to load community discussions."
-          );
+          toast.error(error.message || "Unable to load community discussions.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -354,15 +346,14 @@ export default function CommunityPage() {
               liked: !wasLiked,
               likes: Math.max(0, item.likes + (wasLiked ? -1 : 1)),
             }
-          : item
-      )
+          : item,
+      ),
     );
 
     try {
-      const data = await apiRequest(
-        `/api/community/posts/${post.id}/react`,
-        { method: "POST" }
-      );
+      const data = await apiRequest(`/api/community/posts/${post.id}/react`, {
+        method: "POST",
+      });
 
       const liked = typeof data?.liked === "boolean" ? data.liked : !wasLiked;
       const likes = Array.isArray(data?.likes)
@@ -373,16 +364,16 @@ export default function CommunityPage() {
         previousPosts.map((item) =>
           item.id === post.id
             ? { ...item, liked, likes: Math.max(0, likes) }
-            : item
-        )
+            : item,
+        ),
       );
     } catch (error) {
       setPosts((previousPosts) =>
         previousPosts.map((item) =>
           item.id === post.id
             ? { ...item, liked: wasLiked, likes: previousLikes }
-            : item
-        )
+            : item,
+        ),
       );
 
       if (error.status === 401) {
@@ -420,7 +411,7 @@ export default function CommunityPage() {
           },
           // `content` mirrors `text` because the comments API accepts either field name.
           body: JSON.stringify({ text, content: text }),
-        }
+        },
       );
 
       const rawComment = data?.comment ?? data?.data ?? null;
@@ -450,7 +441,7 @@ export default function CommunityPage() {
               ? serverComments.length
               : item.comments + (created ? 1 : 0),
           };
-        })
+        }),
       );
 
       setCommentDraft("");
@@ -519,9 +510,7 @@ export default function CommunityPage() {
         category,
         tags,
         createdAt: new Date().toISOString(),
-        ...(createdPost && typeof createdPost === "object"
-          ? createdPost
-          : {}),
+        ...(createdPost && typeof createdPost === "object" ? createdPost : {}),
       });
 
       if (created) {
@@ -540,27 +529,39 @@ export default function CommunityPage() {
         return;
       }
 
-      toast.error(
-        error.message || "Unable to publish your discussion."
-      );
+      toast.error(error.message || "Unable to publish your discussion.");
     } finally {
       setSubmitting(false);
     }
   };
 
+
+const handleDelete = async (postId) => {
+  try {
+    await apiRequest(`/api/community/posts/${postId}`, {
+      method: "DELETE",
+    });
+
+    setPosts((prev) =>
+      prev.filter((post) => String(post.id) !== String(postId))
+    );
+
+    toast.success("Post deleted successfully.");
+  } catch (error) {
+    console.error("Delete error:", error);
+    toast.error(error.message || "Failed to delete post.");
+  }
+};
+
   return (
     <main className="min-h-screen bg-slate-50">
-
       {/* Hero Section */}
       <section className="relative overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700 px-4 py-16 sm:py-20">
-
         <div className="absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
         <div className="absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-indigo-300/20 blur-3xl" />
 
         <div className="relative mx-auto max-w-7xl">
-
           <div className="grid items-center gap-10 lg:grid-cols-2">
-
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium text-blue-50">
                 <FiUsers />
@@ -569,9 +570,7 @@ export default function CommunityPage() {
 
               <h1 className="mt-6 text-4xl font-extrabold leading-tight text-white sm:text-5xl lg:text-6xl">
                 Connect. Share.
-                <span className="block text-blue-200">
-                  Fix Together.
-                </span>
+                <span className="block text-blue-200">Fix Together.</span>
               </h1>
 
               <p className="mt-5 max-w-xl text-sm leading-7 text-blue-100 sm:text-base">
@@ -601,7 +600,9 @@ export default function CommunityPage() {
               <div className="mt-9 flex flex-wrap gap-8">
                 <div>
                   <h3 className="text-2xl font-extrabold text-white">2.5K+</h3>
-                  <p className="mt-1 text-xs text-blue-200">Community Members</p>
+                  <p className="mt-1 text-xs text-blue-200">
+                    Community Members
+                  </p>
                 </div>
                 <div>
                   <h3 className="text-2xl font-extrabold text-white">850+</h3>
@@ -609,7 +610,9 @@ export default function CommunityPage() {
                 </div>
                 <div>
                   <h3 className="text-2xl font-extrabold text-white">150+</h3>
-                  <p className="mt-1 text-xs text-blue-200">Expert Technicians</p>
+                  <p className="mt-1 text-xs text-blue-200">
+                    Expert Technicians
+                  </p>
                 </div>
               </div>
             </div>
@@ -622,9 +625,7 @@ export default function CommunityPage() {
                   <h3 className="mt-3 text-xl font-extrabold text-blue-700">
                     FixMate
                   </h3>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Better Together
-                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Better Together</p>
                 </div>
 
                 <div className="absolute -right-5 top-10 rounded-2xl bg-white p-4 shadow-xl">
@@ -638,14 +639,12 @@ export default function CommunityPage() {
                 </div>
               </div>
             </div>
-
           </div>
         </div>
       </section>
 
       {/* Main Community Content */}
       <section id="discussions" className="mx-auto max-w-7xl px-4 py-12">
-
         {/* Section Heading */}
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -670,10 +669,8 @@ export default function CommunityPage() {
         </div>
 
         <div className="grid items-start gap-8 lg:grid-cols-12">
-
           {/* Discussion Feed */}
           <div className="min-w-0 space-y-6 lg:col-span-8">
-
             {/* Create Post */}
             <form
               id="create-post"
@@ -681,7 +678,6 @@ export default function CommunityPage() {
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
             >
               <div className="flex items-center gap-3">
-
                 <div>
                   <h3 className="font-bold text-slate-800">
                     Start a Discussion
@@ -714,7 +710,7 @@ export default function CommunityPage() {
                 type="text"
                 value={postTags}
                 onChange={(e) => setPostTags(e.target.value)}
-                placeholder="Tags, comma separated (optional) â€” e.g. AC, Cooling"
+                placeholder="Tags, comma separated (optional)  e.g. AC, Cooling"
                 className="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-50"
                 maxLength={200}
               />
@@ -724,7 +720,7 @@ export default function CommunityPage() {
                   {isPending
                     ? "Checking your session..."
                     : user
-                      ? "Be kind and helpful to everyone ðŸ’™"
+                      ? "Be kind and helpful to everyone"
                       : "Sign in to share your question or experience."}
                 </span>
 
@@ -814,7 +810,9 @@ export default function CommunityPage() {
                             className="h-12 w-12 shrink-0 rounded-full object-cover"
                           />
                         ) : (
-                          <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${post.color}`}>
+                          <div
+                            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${post.color}`}
+                          >
                             {post.avatar}
                           </div>
                         )}
@@ -825,7 +823,10 @@ export default function CommunityPage() {
                               {post.name}
                             </h3>
                             {post.role === "Verified Technician" && (
-                              <FiCheckCircle className="text-blue-500" title="Verified Technician" />
+                              <FiCheckCircle
+                                className="text-blue-500"
+                                title="Verified Technician"
+                              />
                             )}
                           </div>
                           <p className="mt-1 text-xs text-slate-400">
@@ -839,6 +840,16 @@ export default function CommunityPage() {
                           <FiStar size={13} />
                           Featured
                         </span>
+                      )}
+
+                      {(String(post.userId) === String(user?.id) ||
+                        user?.role === "admin") && (
+                        <button
+                          onClick={() => handleDelete(post.id)}
+                          className="text-sm font-semibold text-red-500 hover:text-red-700"
+                        >
+                          Delete
+                        </button>
                       )}
                     </div>
 
@@ -893,7 +904,7 @@ export default function CommunityPage() {
                           onClick={() => {
                             setCommentDraft("");
                             setOpenCommentsId((current) =>
-                              current === post.id ? null : post.id
+                              current === post.id ? null : post.id,
                             );
                           }}
                           aria-expanded={openCommentsId === post.id}
@@ -913,7 +924,7 @@ export default function CommunityPage() {
                               });
                             } else {
                               navigator.clipboard?.writeText(
-                                `${post.title} - ${window.location.href}`
+                                `${post.title} - ${window.location.href}`,
                               );
                             }
                           }}
@@ -935,10 +946,7 @@ export default function CommunityPage() {
                         {post.commentList.length > 0 ? (
                           <ul className="space-y-3">
                             {post.commentList.map((comment) => (
-                              <li
-                                key={comment.id}
-                                className="flex gap-3"
-                              >
+                              <li key={comment.id} className="flex gap-3">
                                 <div
                                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${comment.color}`}
                                 >
@@ -1042,12 +1050,10 @@ export default function CommunityPage() {
                 </div>
               )}
             </div>
-
           </div>
 
           {/* Right Sidebar */}
           <aside className="space-y-6 lg:col-span-4">
-
             {/* Community Card */}
             <div className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
               <div className="bg-gradient-to-br from-blue-600 to-indigo-700 p-6 text-white">
@@ -1058,7 +1064,8 @@ export default function CommunityPage() {
                   Welcome to FixMate!
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-blue-100">
-                  A friendly space to learn, share and solve repair problems together.
+                  A friendly space to learn, share and solve repair problems
+                  together.
                 </p>
               </div>
 
@@ -1086,17 +1093,12 @@ export default function CommunityPage() {
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-2">
                 <FiTrendingUp className="text-blue-600" size={20} />
-                <h3 className="font-bold text-slate-800">
-                  Trending Topics
-                </h3>
+                <h3 className="font-bold text-slate-800">Trending Topics</h3>
               </div>
 
               <div className="mt-5 space-y-4">
                 {trendingTopics.map((topic, index) => (
-                  <div
-                    key={topic.name}
-                    className="flex items-center gap-3"
-                  >
+                  <div key={topic.name} className="flex items-center gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-sm font-extrabold text-blue-600">
                       {index + 1}
                     </span>
@@ -1124,7 +1126,8 @@ export default function CommunityPage() {
               </h3>
 
               <p className="mt-2 text-sm leading-6 text-slate-500">
-                Share your professional knowledge and help people solve their everyday repair problems.
+                Share your professional knowledge and help people solve their
+                everyday repair problems.
               </p>
 
               <Link
@@ -1164,7 +1167,6 @@ export default function CommunityPage() {
                 </li>
               </ul>
             </div>
-
           </aside>
         </div>
       </section>
@@ -1181,8 +1183,8 @@ export default function CommunityPage() {
           </h2>
 
           <p className="mx-auto mt-3 max-w-xl text-sm leading-7 text-blue-100">
-            Be part of a community where knowledge is shared,
-            problems are solved and everyone helps each other.
+            Be part of a community where knowledge is shared, problems are
+            solved and everyone helps each other.
           </p>
 
           <Link
@@ -1194,7 +1196,6 @@ export default function CommunityPage() {
           </Link>
         </div>
       </section>
-
     </main>
   );
 }

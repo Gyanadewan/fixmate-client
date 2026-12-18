@@ -10,7 +10,7 @@ export async function apiRequest(path, options = {}) {
 
     response = await fetch(`${baseURL}${normalizedPath}`, {
       ...rest,
-      credentials: "same-origin",
+      credentials: "include",
       cache: "no-store",
       headers: {
         Accept: "application/json",
